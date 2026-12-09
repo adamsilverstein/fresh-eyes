@@ -665,6 +665,12 @@ class Response_Parser {
 			);
 		}
 
+		// Optional name of what the note flags, counted when it is dismissed.
+		$kind = House_Style_Dismissals::sanitize_kind( $item['kind'] ?? null );
+		if ( '' !== $kind ) {
+			$validated['kind'] = $kind;
+		}
+
 		// Optional suggestion field.
 		if ( isset( $item['suggestion'] ) && ! empty( $item['suggestion'] ) ) {
 			$validated['suggestion'] = $this->sanitize_feedback( $item['suggestion'] );

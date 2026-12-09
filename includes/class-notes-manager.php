@@ -533,6 +533,13 @@ class Notes_Manager {
 			$meta[ House_Style::PROPOSAL_META_KEY ] = House_Style::sanitize_rule( $feedback_item['house_rule'] );
 		}
 
+		// What the note flags, so dismissing it can be counted. Plain text
+		// written by the AI, sanitized again here like a house style rule.
+		$kind = House_Style_Dismissals::sanitize_kind( $feedback_item['kind'] ?? null );
+		if ( '' !== $kind ) {
+			$meta[ House_Style_Dismissals::NOTE_META_KEY ] = $kind;
+		}
+
 		// Add block ID (clientId) if available.
 		// Note: clientId is ephemeral and changes on each editor load.
 		if ( ! empty( $feedback_item['block_id'] ) ) {

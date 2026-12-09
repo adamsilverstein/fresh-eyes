@@ -328,4 +328,21 @@ class NotesManagerMetaTest extends TestCase {
 			$this->assertSame( $expected, Notes_Manager::decode_reply_edit( $stored ) );
 		}
 	}
+
+	/**
+	 * A note keeps what it flags, sanitized, so a dismissal can be counted.
+	 */
+	public function test_stores_kind(): void {
+		$item = array(
+			'block_id' => 'block-1',
+			'category' => 'tone',
+			'severity' => 'suggestion',
+			'title'    => 'Passive voice',
+			'feedback' => 'Say who did it.',
+		);
+
+		$this->assertSame( 'passive voice', $this->build_note_meta( $item + array( 'kind' => "<b>passive</b>\nvoice" ) )['feedback_kind'] );
+		$this->assertArrayNotHasKey( 'feedback_kind', $this->build_note_meta( $item ) );
+		$this->assertArrayNotHasKey( 'feedback_kind', $this->build_note_meta( $item + array( 'kind' => array( 'x' ) ) ) );
+	}
 }
