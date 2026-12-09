@@ -27,7 +27,7 @@ X-WP-Nonce: {nonce}
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `post_id` | integer | Yes | The post ID to review |
-| `blocks` | array | Yes | Blocks to review. Each item has `clientId`, `name`, `content`, an optional `anchor`, for an inner block its parent's `clientId` as `parent`, and for headings, lists and images the `attributes` formatting fixes check: `level`, `ordered`, or an image's `alt`, attachment `id` and `url`. Images are sent even without a caption, with `content` empty |
+| `blocks` | array | Yes | Blocks to review. Each item has `clientId`, `name`, `content`, an optional `anchor`, for an inner block its parent's `clientId` as `parent`, for headings, lists and images the `attributes` formatting fixes check: `level`, `ordered`, or an image's `alt`, attachment `id` and `url`, and, when the block links a note thread through `metadata.noteId`, that note's ID as `note_id`. Images are sent even without a caption, with `content` empty |
 | `model` | string | No | AI model to use (default: site default) |
 | `focus_areas` | array | No | Areas to focus on: `content`, `tone`, `flow`, `design`, `grammar` |
 | `target_tone` | string | No | Target tone: `professional`, `casual`, `academic`, `friendly` |
@@ -204,6 +204,8 @@ The review response and its history entry add `answered_by` (`provider` and `mod
       "text": "The opening example makes the problem concrete."
     }
   ],
+  "strength_notes": { "abc123-def456": 130 },
+  "removed_strength_notes": [118],
   "progress": { "addressed": 3, "still_open": 1 },
   "model_used": "claude-sonnet-5-5",
   "answered_by": {
@@ -215,7 +217,9 @@ The review response and its history entry add `answered_by` (`provider` and `mod
 }
 ```
 
-`strengths` lists up to three things the draft already does well, each one line of plain text about one block. They are shown in the sidebar under "What's working", never created as notes, and never counted in `note_count` or `summary`. Strengths that name a block outside the request, or have no text, are dropped; longer ones are cut to 160 characters. The `ai_feedback_max_strengths` filter lowers the cap or turns them off.
+`strengths` lists up to three things the draft already does well, each one line of plain text about one block. They are shown in the sidebar under "What's working", never created as feedback notes, and never counted in `note_count` or `summary`. Strengths that name a block outside the request, or have no text, are dropped; longer ones are cut to 160 characters. The `ai_feedback_max_strengths` filter lowers the cap or turns them off.
+
+`strength_notes` maps a block's `clientId` to the strength note left on it, when the user turned on strength notes (see `strength_notes` in [POST /settings](#post-settings)); otherwise it is empty. A strength note is a top-level note holding the strength's text, marked with `ai_feedback_strength` comment meta instead of `ai_feedback` and `review_id`, so it is never in `notes`, `note_ids`, `block_mapping`, `note_count`, progress, history or exports, and is never sent back to the AI as earlier feedback. The Notes panel shows it with a "Strength" badge. A block that gets feedback in this review, or already links a note thread (`note_id`), gets no strength note. `removed_strength_notes` lists the strength notes from earlier reviews that this review deleted, so the editor can unlink them; one with replies is kept.
 
 `progress` compares this review with the previous one in the post's history: of the notes still open after the previous review, how many are now addressed and how many are still open. It is `null` for a post's first review. See [Progress](#progress) for what counts as addressed.
 
@@ -538,6 +542,7 @@ X-WP-Nonce: {nonce}
     { "id": "first_time_visitor", "label": "First-time visitor", "description": "Flags jargon and assumed knowledge." },
     { "id": "busy_skimmer", "label": "Busy skimmer", "description": "Reads headings and first sentences only, and reports what they took away." }
   ],
+  "strength_notes": false,
   "send_images": true,
   "can_manage_site": false
 }
@@ -576,6 +581,7 @@ X-WP-Nonce: {nonce}
 | `feedback_locale` | string | No | Feedback language, or `auto` |
 | `default_persona` | string | No | Reader persona ID ("Read it as"). Unknown IDs return 400 `invalid_persona` |
 | `review_audience` | string | No | "Who is this for?" text, at most 100 characters. An empty string clears it |
+| `strength_notes` | boolean | No | Whether reviews leave strengths as notes on their blocks. Off by default |
 | `send_images` | boolean | No | Whether reviews send the post's images to the AI provider. A setting of the site: requires `manage_options` under either scope |
 
 **Example Request:**
