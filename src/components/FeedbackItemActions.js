@@ -81,7 +81,7 @@ export default function FeedbackItemActions({
 	const updateDismissed = async (dismissed) => {
 		setIsSaving(true);
 		try {
-			await setNoteResolved(item.id, dismissed);
+			await setNoteResolved(item.id, dismissed, { dismissed: true });
 			return true;
 		} catch (error) {
 			createErrorNotice(

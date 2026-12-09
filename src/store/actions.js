@@ -479,20 +479,38 @@ export function setReviewStage(stage) {
  * feedback item is dismissed, and reopens it when an item is restored. When
  * that happens, refetch notes so the Notes panel shows the new state.
  *
- * @param {number}  noteId     Note ID.
- * @param {boolean} isResolved Whether the note should be resolved.
+ * Only the sidebar's Dismiss, its Undo and Restore pass `dismissed`, which
+ * counts the dismissal (or takes it back) toward offering to stop flagging
+ * that kind of note. A note resolved by applying its fix is not counted.
+ *
+ * @param {number}  noteId              Note ID.
+ * @param {boolean} isResolved          Whether the note should be resolved.
+ * @param {Object}  [options]
+ * @param {boolean} [options.dismissed] Whether the user dismissed or restored the note by hand.
  * @return {Object} Action object.
  */
-export function* setNoteResolved(noteId, isResolved) {
-	const response = yield apiFetch({
+export function* setNoteResolved(noteId, isResolved, { dismissed } = {}) {
+	const request = {
 		path: `/ai-feedback/v1/notes/${noteId}/${
 			isResolved ? 'resolve' : 'unresolve'
 		}`,
 		method: 'POST',
-	});
+	};
+	if (dismissed) {
+		request.data = { dismissed: true };
+	}
+	const response = yield apiFetch(request);
 
 	if (response?.thread_changed) {
 		refreshCoreNotes();
+	}
+
+	if (dismissed) {
+		yield {
+			type: TYPES.RECEIVE_RULE_OFFER,
+			ruleOffer: response?.rule_offer || null,
+			kind: response?.kind || '',
+		};
 	}
 
 	return {
@@ -502,6 +520,15 @@ export function* setNoteResolved(noteId, isResolved) {
 		threadId: response?.thread_id || null,
 		threadResolved: !!response?.thread_resolved,
 	};
+}
+
+/**
+ * Close the offer to stop flagging a kind of note.
+ *
+ * @return {Object} Action object.
+ */
+export function clearRuleOffer() {
+	return { type: TYPES.CLEAR_RULE_OFFER };
 }
 
 /**

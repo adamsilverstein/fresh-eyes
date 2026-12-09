@@ -36,6 +36,8 @@ export const initialState = {
 	isLoadingPreviousReview: false,
 	hasFetchedPreviousReview: false,
 	appliedFixes: {},
+	// Offer to stop flagging a kind of note the user keeps dismissing.
+	ruleOffer: null,
 };
 
 /**
@@ -65,6 +67,8 @@ export const TYPES = {
 	SET_NOTE_RESOLVED: 'SET_NOTE_RESOLVED',
 	SET_FIX_APPLIED: 'SET_FIX_APPLIED',
 	SET_SUGGESTION_STATUS: 'SET_SUGGESTION_STATUS',
+	RECEIVE_RULE_OFFER: 'RECEIVE_RULE_OFFER',
+	CLEAR_RULE_OFFER: 'CLEAR_RULE_OFFER',
 };
 
 /**
@@ -171,6 +175,20 @@ function keepNoteState(review, previous) {
 }
 
 /**
+ * Key for comparing kinds of note, like the server's: case and spacing
+ * ignored.
+ *
+ * @param {string} kind Kind.
+ * @return {string} Key.
+ */
+function kindKey(kind) {
+	return String(kind || '')
+		.trim()
+		.replace(/\s+/g, ' ')
+		.toLowerCase();
+}
+
+/**
  * Cache key for a past review.
  *
  * @param {number} postId   Post ID.
@@ -254,6 +272,8 @@ export default function reducer(state = initialState, action) {
 				reviewStage: STAGE_PREPARING,
 				reviewProgress: null,
 				error: null,
+				// A new review closes the offer; the count stays.
+				ruleOffer: null,
 				// A review the user starts resets the automatic retry count.
 				unavailableRetries: action.isRetry
 					? state.unavailableRetries
@@ -421,6 +441,23 @@ export default function reducer(state = initialState, action) {
 					}),
 				},
 			};
+
+		case TYPES.RECEIVE_RULE_OFFER:
+			if (action.ruleOffer) {
+				return { ...state, ruleOffer: action.ruleOffer };
+			}
+			// A restore that leaves too few dismissals takes its offer back.
+			if (
+				state.ruleOffer &&
+				action.kind &&
+				kindKey(action.kind) === kindKey(state.ruleOffer.kind)
+			) {
+				return { ...state, ruleOffer: null };
+			}
+			return state;
+
+		case TYPES.CLEAR_RULE_OFFER:
+			return state.ruleOffer ? { ...state, ruleOffer: null } : state;
 
 		case TYPES.SET_FIX_APPLIED: {
 			const appliedFixes = { ...state.appliedFixes };

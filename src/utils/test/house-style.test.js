@@ -7,6 +7,7 @@ import {
 	HOUSE_STYLE_PATH,
 	addRule,
 	deleteRule,
+	dismissDismissalOffer,
 	dismissProposal,
 	hasRule,
 	loadHouseStyle,
@@ -123,6 +124,18 @@ describe('changes', () => {
 		expect(apiFetch).toHaveBeenCalledWith({
 			path: `${HOUSE_STYLE_PATH}/proposals/12/dismiss`,
 			method: 'POST',
+		});
+	});
+
+	it('skips the offer to stop flagging a kind', async () => {
+		apiFetch.mockResolvedValue({});
+
+		await dismissDismissalOffer('passive voice');
+
+		expect(apiFetch).toHaveBeenCalledWith({
+			path: `${HOUSE_STYLE_PATH}/dismissal-offers/dismiss`,
+			method: 'POST',
+			data: { kind: 'passive voice' },
 		});
 	});
 
