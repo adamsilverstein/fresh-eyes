@@ -1183,6 +1183,16 @@ $ai-feedback-reply-error: #cc1818;
 	color: $ai-feedback-reply-error;
 }
 
+/* Offer to stop flagging a kind of note after repeated dismissals */
+.ai-feedback-dismissal-offer {
+	margin: 0 0 12px;
+
+	.ai-feedback-dismissal-offer-title,
+	.ai-feedback-dismissal-offer-reason {
+		margin: 0 0 4px;
+	}
+}
+
 /* House style rule fields grow to show the whole rule */
 .ai-feedback-rule-textarea textarea {
 	field-sizing: content;

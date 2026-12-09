@@ -22,6 +22,7 @@ import ImageSharing from './ImageSharing';
 import PersonaSelector from './PersonaSelector';
 import ReviewButton from './ReviewButton';
 import ReviewSummary from './ReviewSummary';
+import DismissalRuleOffer from './DismissalRuleOffer';
 import ExportReview from './ExportReview';
 import ReviewHistory from './ReviewHistory';
 import EmptyState from './EmptyState';
@@ -252,6 +253,7 @@ export default function AIFeedbackPanel() {
 					initialOpen={true}
 				>
 					{!isReviewing && <TipNotice />}
+					<DismissalRuleOffer />
 					{/* ID used by skip links for keyboard navigation */}
 					<div id={RESULTS_ID}>
 						<div className="ai-feedback-export-row">
