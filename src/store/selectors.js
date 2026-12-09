@@ -129,6 +129,16 @@ export function getSendImages(state) {
 }
 
 /**
+ * Whether reviews leave strengths as notes on their blocks.
+ *
+ * @param {Object} state Store state.
+ * @return {boolean} True when turned on.
+ */
+export function getStrengthNotes(state) {
+	return !!state.settings.strengthNotes;
+}
+
+/**
  * Whether the current user can change the site's settings.
  *
  * @param {Object} state Store state.

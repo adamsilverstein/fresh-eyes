@@ -17,6 +17,7 @@ export const initialState = {
 		reviewAudience: '',
 		chunkSize: 20,
 		sendImages: true,
+		strengthNotes: false,
 	},
 	availableModels: [],
 	availableFocusAreas: [],
@@ -203,6 +204,7 @@ export default function reducer(state = initialState, action) {
 					reviewAudience: action.settings.review_audience || '',
 					chunkSize: action.settings.chunk_size || 20,
 					sendImages: action.settings.send_images !== false,
+					strengthNotes: action.settings.strength_notes === true,
 				},
 				availableModels: action.settings.available_models || [],
 				availableFocusAreas:
