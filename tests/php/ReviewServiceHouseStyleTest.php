@@ -9,6 +9,7 @@ namespace AI_Feedback\Tests;
 
 use PHPUnit\Framework\TestCase;
 use AI_Feedback\House_Style;
+use AI_Feedback\House_Style_Dismissals;
 use AI_Feedback\Review_Service;
 use WP_Error;
 
@@ -77,10 +78,16 @@ class ReviewServiceHouseStyleTest extends TestCase {
 		);
 		$GLOBALS['test_user_meta']       = array(
 			7 => array(
-				House_Style::user_meta_key() => array(
+				House_Style::user_meta_key()            => array(
 					array(
 						'id'   => 'u1',
 						'text' => 'Headings use sentence case',
+					),
+				),
+				House_Style_Dismissals::user_meta_key() => array(
+					array(
+						'kind'  => 'passive voice',
+						'notes' => array( 11 ),
 					),
 				),
 			),
@@ -112,5 +119,7 @@ class ReviewServiceHouseStyleTest extends TestCase {
 		$this->assertStringContainsString( '- "Use the Oxford comma"', $service->prompt );
 		$this->assertStringContainsString( '- "Headings use sentence case"', $service->prompt );
 		$this->assertStringNotContainsString( 'Someone else rule', $service->prompt );
+		// Kinds the user dismissed before, so the AI names them the same way.
+		$this->assertStringContainsString( '  - "passive voice"', $service->prompt );
 	}
 }

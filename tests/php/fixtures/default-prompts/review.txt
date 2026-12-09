@@ -90,6 +90,7 @@ Return your response as a JSON object with two properties: "summary" and "feedba
       "category": "content|tone|flow|design|grammar",
       "severity": "suggestion|important|critical",
       "title": "Brief title (max 50 chars)",
+      "kind": "What the note flags, as a short generic name (max 40 chars)",
       "feedback": "Detailed explanation of the issue and why it matters (max 200 chars)",
       "suggestion": "Specific action to take (max 200 chars, optional)",
       "quick_fix": { "find": "exact text copied from the block", "replace": "replacement text" }
@@ -110,6 +111,7 @@ Content quality example (severity: important):
       "category": "content",
       "severity": "important",
       "title": "Cite your source",
+      "kind": "unsourced statistics",
       "feedback": "The statistic '80% of users prefer...' needs attribution. Unsourced data weakens credibility.",
       "suggestion": "Add source: 'According to [Study Name, Year], 80% of users prefer...'"
     }
@@ -125,6 +127,7 @@ Tone example (severity: suggestion):
       "category": "tone",
       "severity": "suggestion",
       "title": "Match formal tone",
+      "kind": "casual wording",
       "feedback": "The phrase 'pretty cool feature' is too casual for this technical document.",
       "suggestion": "Replace with: 'This feature significantly improves...'"
     }
@@ -140,6 +143,7 @@ Flow example (severity: important):
       "category": "flow",
       "severity": "important",
       "title": "Add transition",
+      "kind": "abrupt transitions",
       "feedback": "Abrupt topic shift between pricing and features. Readers need context.",
       "suggestion": "Add transition: 'Beyond pricing benefits, the feature also offers...'"
     }
@@ -155,6 +159,7 @@ Design example (severity: suggestion):
       "category": "design",
       "severity": "suggestion",
       "title": "Use a list for scannability",
+      "kind": "list written as a paragraph",
       "feedback": "Five items listed in one paragraph are hard to scan.",
       "suggestion": "Convert to a bulleted list with one item per benefit."
     }
@@ -195,6 +200,7 @@ IMPORTANT:
 - The "block_id" must exactly match one of the block IDs provided in the document
 - Return ONLY valid JSON, no additional text or explanation
 - If no feedback is needed for a block, don't include it in the array
+- "kind" names what the note flags in a few words, in the language of the feedback, without quoting the document. Use the same name every time for the same kind of issue, for example "passive voice" or "title case headings". Leave it out of "grammar" items
 - "quick_fix" is optional. Include it only for a simple, mechanical text change inside one block, such as replacing a word or phrase, fixing a typo, or deleting filler words. Never for rewrites or structural changes
 - "find" must be copied exactly, character for character, from that block's content, and long enough to appear only once in the block (max 200 chars)
 - A line break in a block's content is part of its text: keep "find" on one line, or write the break as \n

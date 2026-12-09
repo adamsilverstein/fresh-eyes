@@ -116,4 +116,23 @@ class ResponseParserHouseRuleTest extends TestCase {
 
 		$this->assertSame( array( 'passive voice', null, null, null ), $kinds );
 	}
+
+	/**
+	 * Proofreading fixes carry no kind, so dismissing them is never counted.
+	 */
+	public function test_grammar_item_has_no_kind(): void {
+		$blocks   = array(
+			array(
+				'clientId' => 'block-1',
+				'name'     => 'core/paragraph',
+				'content'  => 'Fix teh typo.',
+			),
+		);
+		$response = '{"summary": "One typo.", "feedback": [{"block_id": "block-1", "category": "grammar", "severity": "suggestion", "title": "teh", "feedback": "Typo.", "kind": "typo", "quick_fix": {"find": "teh", "replace": "the"}}]}';
+
+		$parsed = ( new Response_Parser() )->parse_feedback( $response, $blocks );
+
+		$this->assertCount( 1, $parsed['feedback'] );
+		$this->assertArrayNotHasKey( 'kind', $parsed['feedback'][0] );
+	}
 }
