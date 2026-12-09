@@ -221,20 +221,41 @@ function withOverrides(block, overrides) {
  *
  * @param {Object}                          pattern   Pattern block.
  * @param {(clientId?: string) => Object[]} getBlocks The block editor's `getBlocks` selector.
+ * @param {number}                          [limit]   Stop after this many texts.
+ * @param {Set<number>}                     [seen]    Refs of the patterns being read, so a cycle ends.
  * @return {string[]} Text of each block with text, in order.
  */
-function getPatternTexts(pattern, getBlocks) {
-	const overrides = pattern.attributes?.content;
+function getPatternTexts(
+	pattern,
+	getBlocks,
+	limit = Infinity,
+	seen = new Set()
+) {
+	const { ref, content: overrides } = pattern.attributes ?? {};
+	if (seen.has(ref)) {
+		return [];
+	}
+	const inside = new Set(seen).add(ref);
 	const texts = [];
 	const read = (blocks) => {
 		for (const block of blocks) {
+			if (texts.length >= limit) {
+				return;
+			}
 			if (block.name === SYNCED_PATTERN) {
-				texts.push(...getPatternTexts(block, getBlocks));
+				texts.push(
+					...getPatternTexts(
+						block,
+						getBlocks,
+						limit - texts.length,
+						inside
+					)
+				);
 				continue;
 			}
 			const shown = withOverrides(block, overrides);
 			const text = getReviewText(shown, getBlockOwnHTML(shown)).trim();
-			if (text.replace(/[￼\s]/g, '') !== '') {
+			if (text.replace(/[\uFFFC\s]/g, '') !== '') {
 				texts.push(text);
 			}
 			read(block.innerBlocks ?? []);
@@ -292,7 +313,7 @@ function extractBlocks(blocks, getBlocks, parent) {
 		const rawContent = getBlockOwnHTML(block);
 		const content = getReviewText(block, rawContent);
 		// Objects alone, like a cover's image (U+FFFC), are no text to review.
-		const hasText = content.replace(/[￼\s]/g, '') !== '';
+		const hasText = content.replace(/[\uFFFC\s]/g, '') !== '';
 
 		// Only include blocks with actual content, and images, whose alt
 		// text is reviewed even without a caption.
@@ -373,7 +394,7 @@ function someHaveText(blocks, getBlocks) {
 		// Not cached: the pattern block stays the same object when its
 		// pattern's blocks load or change.
 		if (block.name === SYNCED_PATTERN) {
-			return getPatternTexts(block, getBlocks).length > 0;
+			return getPatternTexts(block, getBlocks, 1).length > 0;
 		}
 		if (!hasTextCache.has(block)) {
 			const text = extractTextContent(getBlockOwnHTML(block));

@@ -656,6 +656,23 @@ describe('synced patterns', () => {
 		});
 	});
 
+	it('reads a pattern that holds itself only once', () => {
+		const { blocks, pattern, registry, getBlocks } = loadPost(
+			'<!-- wp:paragraph --><p>Once.</p><!-- /wp:paragraph --><!-- wp:block {"ref":12} /-->'
+		);
+		const self = getBlocks(pattern.clientId)[1];
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(self.clientId, true);
+		replaceInnerBlocks(
+			self.clientId,
+			parse('<!-- wp:paragraph --><p>Again.</p><!-- /wp:paragraph -->')
+		);
+
+		const [, data] = extractBlockData(blocks, getBlocks);
+		expect(data.content).toBe('Once.');
+	});
+
 	it('sends nothing for a pattern whose blocks are not loaded', () => {
 		const { blocks, getBlocks } = loadPost(null);
 
