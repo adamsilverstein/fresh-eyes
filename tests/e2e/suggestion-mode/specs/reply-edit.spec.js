@@ -249,6 +249,8 @@ test.describe('Reply edits as suggestions', () => {
 
 		// Reject opened Gutenberg's Notes sidebar in its place.
 		await aiFeedback.openSidebar();
+		// The review's only note is now addressed, so the list is folded.
+		await page.getByRole('button', { name: 'Show feedback' }).click();
 		const replies = page
 			.getByRole('list', { name: 'Conversation replies' })
 			.locator('.ai-feedback-reply-ai');
