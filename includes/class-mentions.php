@@ -330,8 +330,8 @@ class Mentions {
 	/**
 	 * Remove addresses from an AI answer that are not in its sources.
 	 *
-	 * Answers to mentions are written without web search, so a link the
-	 * post, the thread and the request do not already hold was made up.
+	 * A link the post, the thread, the request and any web search do not
+	 * already hold was made up.
 	 *
 	 * @param string $reply   AI reply text.
 	 * @param string $sources Everything the AI was given.

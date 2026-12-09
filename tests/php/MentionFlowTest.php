@@ -12,6 +12,7 @@
 
 namespace AI_Feedback\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use AI_Feedback\Mentions;
 use AI_Feedback\Notes_Manager;
@@ -20,6 +21,7 @@ use AI_Feedback\Reply_Cron_Dispatcher;
 use AI_Feedback\Reply_Detector;
 use AI_Feedback\Reply_Service;
 use AI_Feedback\Reply_Status_Controller;
+use AI_Feedback\Web_Search;
 
 require_once dirname( __DIR__, 2 ) . '/includes/class-reply-cron-dispatcher.php';
 require_once __DIR__ . '/reply-cron-mocks.php';
@@ -63,6 +65,33 @@ class Mention_Reply_Service extends Reply_Service {
 			'model'    => $model,
 		);
 		return $this->response;
+	}
+
+	/**
+	 * Prompts sent with web search on.
+	 *
+	 * @var list<string>
+	 */
+	public array $search_prompts = array();
+
+	/**
+	 * Canned answer to a search: the text and the pages found, or an error.
+	 *
+	 * @var array{text: string, sources: list<array{url: string, title: string}>}|\WP_Error|null
+	 */
+	public array|\WP_Error|null $search_result = null;
+
+	/**
+	 * Record the prompt and return the canned search answer.
+	 *
+	 * @param string $prompt             Prompt.
+	 * @param string $system_instruction System instruction.
+	 * @param string $model              Model.
+	 * @return array{text: string, sources: list<array{url: string, title: string}>}|\WP_Error
+	 */
+	protected function call_ai_with_search( string $prompt, string $system_instruction, string $model ): array|\WP_Error {
+		$this->search_prompts[] = $prompt;
+		return $this->search_result ?? new \WP_Error( Web_Search::ERROR_UNSUPPORTED, 'No search.' );
 	}
 }
 
@@ -203,7 +232,8 @@ class MentionFlowTest extends TestCase {
 			$GLOBALS['test_dispatched_calls'],
 			$GLOBALS['test_post_content'],
 			$GLOBALS['test_parsed_blocks'],
-			$GLOBALS['test_parse_blocks_calls']
+			$GLOBALS['test_parse_blocks_calls'],
+			$GLOBALS['test_filter_results']
 		);
 		parent::tearDown();
 	}
@@ -743,5 +773,132 @@ class MentionFlowTest extends TestCase {
 
 		$this->process( 302 );
 		$this->assertSame( array( 301, 302, 900 ), array_column( $this->threads()[300]['replies'], 'id' ) );
+	}
+
+	/**
+	 * Turn on web search for mentions, with sources a site can read.
+	 */
+	private static function allow_web_search(): void {
+		$GLOBALS['test_filter_results'] = array(
+			'ai_feedback_mention_web_search'          => true,
+			'ai_feedback_web_search_can_read_sources' => true,
+		);
+	}
+
+	/**
+	 * With search on and supported, a research request searches, links to
+	 * the pages found stay, made-up ones are removed and the pages are listed.
+	 */
+	public function test_research_request_searches_and_lists_sources(): void {
+		self::allow_web_search();
+		$this->service->search_result = array(
+			'text'    => '{"reply": "Yes, see https://journal.example/study-1 and https://made-up.example/x.", "edit": {"type": "replace_text", "find": "the very long sentence", "replace": "the sentence (journal.example/study-1)"}}',
+			'sources' => array(
+				array(
+					'url'   => 'https://journal.example/study-1',
+					'title' => 'Study one',
+				),
+			),
+		);
+		$this->insert_note( 300, '@fresh-eyes research this and link to the sources' );
+
+		$this->assertSame( 'complete', $this->process( 300 )['status'] );
+
+		$this->assertCount( 1, $this->service->search_prompts );
+		$this->assertSame( array(), $this->service->prompts );
+		$this->assertStringContainsString( 'You can search the web.', $this->service->search_prompts[0] );
+		$this->assertStringNotContainsString( 'You cannot search the web.', $this->service->search_prompts[0] );
+		$this->assertSame(
+			"Yes, see https://journal.example/study-1 and [link removed].\n\nSources:\n- Study one - https://journal.example/study-1",
+			$this->notes->saved[900]['feedback'] ?? null
+		);
+		$this->assertSame( 'the sentence (journal.example/study-1)', $this->notes->saved[900]['reply_edit']['replace'] ?? null );
+	}
+
+	/**
+	 * A search that found nothing leaves no link and lists no sources.
+	 */
+	public function test_search_without_sources_removes_links(): void {
+		self::allow_web_search();
+		$this->service->search_result = array(
+			'text'    => '{"reply": "See https://made-up.example/x.", "edit": null}',
+			'sources' => array(),
+		);
+		$this->insert_note( 300, '@fresh-eyes find a source for this' );
+
+		$this->process( 300 );
+
+		$this->assertSame( 'See [link removed].', $this->notes->saved[900]['feedback'] ?? null );
+	}
+
+	/**
+	 * A model that can't search answers without it, and declines.
+	 */
+	public function test_unsupported_model_declines_research(): void {
+		self::allow_web_search();
+		$this->service->search_result = new \WP_Error( Web_Search::ERROR_UNSUPPORTED, 'No search.' );
+		$this->insert_note( 300, '@fresh-eyes research this and link to the sources' );
+
+		$this->assertSame( 'complete', $this->process( 300 )['status'] );
+
+		$this->assertCount( 1, $this->service->search_prompts );
+		$this->assertCount( 1, $this->service->prompts );
+		$this->assertStringContainsString( 'You cannot search the web.', $this->service->prompts[0] );
+		$this->assertStringNotContainsString( 'Sources:', $this->notes->saved[900]['feedback'] ?? '' );
+	}
+
+	/**
+	 * A failed search fails the answer, and gives the review slot back.
+	 */
+	public function test_failed_search_fails_the_answer(): void {
+		self::allow_web_search();
+		$this->service->search_result = new \WP_Error( 'ai_request_failed', 'Timed out.' );
+		$this->insert_note( 300, '@fresh-eyes research this' );
+
+		$this->assertSame( 'failed', $this->process( 300 )['status'] );
+		$this->assertSame( array(), $this->service->prompts );
+		$this->assertArrayNotHasKey( 900, $this->notes->saved );
+	}
+
+	/**
+	 * Search stays off by default, and when the sources can't be read.
+	 *
+	 * @param array<string, bool> $filters Filter results.
+	 */
+	#[DataProvider( 'provide_search_off' )]
+	public function test_research_request_declines_when_search_is_off( array $filters ): void {
+		$GLOBALS['test_filter_results'] = $filters;
+		$this->insert_note( 300, '@fresh-eyes research this and link to the sources' );
+
+		$this->process( 300 );
+
+		$this->assertSame( array(), $this->service->search_prompts );
+		$this->assertStringContainsString( 'You cannot search the web.', $this->service->prompts[0] ?? '' );
+	}
+
+	/**
+	 * Settings that keep search off.
+	 *
+	 * @return array<string, array{array<string, bool>}>
+	 */
+	public static function provide_search_off(): array {
+		return array(
+			'default'               => array( array() ),
+			'sources not readable'  => array( array( 'ai_feedback_mention_web_search' => true ) ),
+			'site did not opt in'   => array( array( 'ai_feedback_web_search_can_read_sources' => true ) ),
+		);
+	}
+
+	/**
+	 * A request that doesn't ask for research doesn't search.
+	 */
+	public function test_other_requests_do_not_search(): void {
+		self::allow_web_search();
+		$this->insert_note( 300, '@fresh-eyes simplify this' );
+
+		$this->process( 300 );
+
+		$this->assertSame( array(), $this->service->search_prompts );
+		$this->assertCount( 1, $this->service->prompts );
 	}
 }

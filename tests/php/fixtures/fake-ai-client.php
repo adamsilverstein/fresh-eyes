@@ -28,6 +28,15 @@ class Fake_AI_Client_Prompt_Builder {
 		return $this;
 	}
 
+	/**
+	 * Like core: whether the pinned model supports everything asked for,
+	 * from $GLOBALS['fake_ai_supported'] (default true).
+	 */
+	public function is_supported_for_text_generation(): bool {
+		$this->calls['is_supported_for_text_generation'] = true;
+		return $GLOBALS['fake_ai_supported'] ?? true;
+	}
+
 	public function generate_text() {
 		$result = $GLOBALS['fake_ai_result'];
 		if ( $result instanceof Throwable ) {
@@ -50,7 +59,7 @@ class Fake_AI_Client_Prompt_Builder {
 		$answered = $GLOBALS['fake_ai_answered_by'] ?? (
 			$model instanceof Fake_Core_Model ? array( $model->provider_id, $model->model_id ) : array( 'unknown', 'unknown' )
 		);
-		return new Fake_Core_Result( (string) $text, $answered[0], $answered[1] );
+		return new Fake_Core_Result( (string) $text, $answered[0], $answered[1], $GLOBALS['fake_ai_citations'] ?? array() );
 	}
 }
 
@@ -71,7 +80,14 @@ class Fake_Core_Id {
  * Core's GenerativeAiResult, reduced to what the plugin reads.
  */
 class Fake_Core_Result {
-	public function __construct( private string $text, private string $provider, private string $model ) {}
+	public function __construct( private string $text, private string $provider, private string $model, private array $citations = array() ) {}
+	/**
+	 * One candidate whose text part carries citations, in the shape proposed
+	 * in WordPress/php-ai-client#283.
+	 */
+	public function getCandidates(): array {
+		return array( new Fake_Core_Candidate( $this->citations ) );
+	}
 	public function toText(): string {
 		return $this->text;
 	}
@@ -80,6 +96,36 @@ class Fake_Core_Result {
 	}
 	public function getModelMetadata(): Fake_Core_Id {
 		return new Fake_Core_Id( $this->model );
+	}
+}
+
+/**
+ * A candidate, its message and one text part with citations.
+ */
+class Fake_Core_Candidate {
+	public function __construct( private array $citations ) {}
+	public function getMessage(): self {
+		return $this;
+	}
+	public function getParts(): array {
+		return array( new Fake_Core_Part( $this->citations ) );
+	}
+}
+
+class Fake_Core_Part {
+	public function __construct( private array $citations ) {}
+	public function getCitations(): array {
+		return array_map( static fn ( array $c ): Fake_Core_Citation => new Fake_Core_Citation( $c['url'] ?? null, $c['title'] ?? null ), $this->citations );
+	}
+}
+
+class Fake_Core_Citation {
+	public function __construct( private ?string $url, private ?string $title ) {}
+	public function getUrl(): ?string {
+		return $this->url;
+	}
+	public function getTitle(): ?string {
+		return $this->title;
 	}
 }
 
