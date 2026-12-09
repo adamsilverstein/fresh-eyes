@@ -225,6 +225,62 @@ test.describe('Reply edits as suggestions', () => {
 		await expectStatus(requestUtils, rootId, 'rejected');
 	});
 
+	test('after Reject, a new edit reopens the thread’s note as a suggestion', async ({
+		page,
+		editor,
+		admin,
+		requestUtils,
+		aiFeedback,
+	}) => {
+		const fixtures = { page, editor, admin, requestUtils, aiFeedback };
+		const rootId = await reviewPost(fixtures);
+		const first = await suggestChange(fixtures, rootId);
+
+		await decideSuggestion(page, 'Reject');
+		await expect.poll(() => paragraph(editor)).toBe(CONTENT);
+		// Saving makes the rejection final and resolves the root note.
+		await editor.saveDraft();
+		await expectStatus(requestUtils, rootId, 'rejected');
+		const resolved = await requestUtils.rest({
+			path: `/wp/v2/comments/${rootId}`,
+			params: { context: 'edit' },
+		});
+		expect(resolved.status).toBe('approved');
+
+		// Reject opened Gutenberg's Notes sidebar in its place.
+		await aiFeedback.openSidebar();
+		const replies = page
+			.getByRole('list', { name: 'Conversation replies' })
+			.locator('.ai-feedback-reply-ai');
+		await page
+			.getByRole('group', { name: 'Quick replies' })
+			.getByRole('button', { name: 'Make that change' })
+			.click();
+		await expect(replies).toHaveCount(2, { timeout: 30000 });
+
+		const second = await expectSuggested(fixtures, rootId, 'in 2025');
+		expect(second).not.toBe(first);
+		const reopened = await requestUtils.rest({
+			path: `/wp/v2/comments/${rootId}`,
+			params: { context: 'edit' },
+		});
+		expect(reopened.status).toBe('hold');
+		await expect(replies.nth(1)).toContainText(
+			'Suggested in the text. Accept or reject it from the Notes sidebar.'
+		);
+
+		await editor.saveDraft();
+		await expectStatus(requestUtils, rootId, 'pending');
+
+		await decideSuggestion(page, 'Accept');
+		await expect
+			.poll(() => paragraph(editor))
+			.toBe('Revenue grew 40% in 2025.');
+		await editor.saveDraft();
+		await expectStatus(requestUtils, rootId, 'applied');
+		expect(await getEditOwner(requestUtils, rootId)).toBe(second);
+	});
+
 	/**
 	 * Ask for the change, then a shorter version, and wait for the revision
 	 * to replace the first suggestion.

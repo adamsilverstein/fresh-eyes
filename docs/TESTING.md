@@ -1217,7 +1217,7 @@ test.describe( 'Settings', () => {
 
 ### Suggestion Mode E2E Tests
 
-Stock wp-env has no Suggestion Mode, so the main suite only covers Preview and Apply. A second suite in `tests/e2e/suggestion-mode/specs` runs the Suggestion Mode paths against a Gutenberg build with the experiment on: reply edits accepted, rejected and revised, structural moves and removals accepted and rejected, Accept all with pending proofreading suggestions, and orphaned suggestion cleanup.
+Stock wp-env has no Suggestion Mode, so the main suite only covers Preview and Apply. A second suite in `tests/e2e/suggestion-mode/specs` runs the Suggestion Mode paths against a Gutenberg build with the experiment on: reply edits accepted, rejected, revised and suggested again after a rejection, structural moves and removals accepted and rejected, Accept all with pending proofreading suggestions, and orphaned suggestion cleanup.
 
 ```
 tests/e2e/suggestion-mode/
