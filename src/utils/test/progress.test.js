@@ -201,6 +201,7 @@ describe('shared addressed cases', () => {
 				parent,
 				status: 'deleted' === status ? 'hold' : status,
 				is_resolved: !!meta.ai_feedback_resolved,
+				is_strength: !!meta.ai_feedback_strength,
 			};
 			if (isLoaded(status)) {
 				records.push(record(2, { parent, status, meta }));

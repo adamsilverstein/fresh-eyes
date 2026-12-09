@@ -16,6 +16,10 @@ import {
 } from '../utils/chunk-review';
 import { refreshCoreNotes } from '../utils/refresh-core-notes';
 import {
+	getRemovedStrengthLinks,
+	getReviewLinks,
+} from '../utils/strength-notes';
+import {
 	removeOrphanedSuggestions,
 	suggestQuickFixes,
 } from '../utils/suggestions';
@@ -110,33 +114,72 @@ export function setReviewAudience(audience) {
 }
 
 /**
+ * Clear the link to each strength note a review removed, unless the block
+ * gets a new note.
+ *
+ * @param {Array<number>|undefined} removedIds Removed strength note IDs.
+ * @param {Object}                  links      Map of block client ID to its new note ID.
+ * @return {Array<string>} Client IDs of the blocks unlinked.
+ */
+function unlinkRemovedStrengthNotes(removedIds, links) {
+	if (!removedIds?.length) {
+		return [];
+	}
+
+	try {
+		const blockEditor = registrySelect(blockEditorStore);
+		const unlinked = getRemovedStrengthLinks(
+			blockEditor.getBlocks(),
+			removedIds
+		).filter((clientId) => !links[clientId]);
+		unlinked.forEach((clientId) => {
+			const { noteId: _removed, ...metadata } =
+				blockEditor.getBlock(clientId)?.attributes?.metadata || {};
+			registryDispatch(blockEditorStore).updateBlockAttributes(clientId, {
+				metadata,
+			});
+		});
+		return unlinked;
+	} catch (error) {
+		// eslint-disable-next-line no-console
+		console.warn('[AI-Feedback] Could not unlink strength notes:', error);
+		return [];
+	}
+}
+
+/**
  * Link blocks to their new notes and refresh the notes shown in the editor.
  *
  * @param {Object} response Review response with block_mapping and notes.
  * @param {number} postId   Post ID.
  */
 function applyReviewResponse(response, postId) {
-	if (
-		!response.block_mapping ||
-		Object.keys(response.block_mapping).length === 0
-	) {
+	const links = getReviewLinks(response);
+
+	// Unlink strength notes the review replaced, before linking new notes.
+	const unlinked = unlinkRemovedStrengthNotes(
+		response.removed_strength_notes,
+		links
+	);
+
+	if (Object.keys(links).length === 0) {
 		// eslint-disable-next-line no-console
 		console.log('[AI-Feedback] No block_mapping in response or empty');
+		if (unlinked.length > 0) {
+			refreshCoreNotes();
+		}
 		return;
 	}
 
 	// eslint-disable-next-line no-console
-	console.log(
-		'[AI-Feedback] Processing block_mapping:',
-		response.block_mapping
-	);
+	console.log('[AI-Feedback] Processing block_mapping:', links);
 
 	// Directly update block metadata using registry dispatch
 	// This stores the noteId in each block's metadata so WordPress can link blocks to notes
 	let updatedCount = 0;
 	let errorCount = 0;
 
-	Object.entries(response.block_mapping).forEach(([clientId, noteId]) => {
+	Object.entries(links).forEach(([clientId, noteId]) => {
 		try {
 			// Get the current block to access existing metadata
 			const block = registrySelect(blockEditorStore).getBlock(clientId);
@@ -218,6 +261,16 @@ function applyReviewResponse(response, postId) {
 				'comment',
 				queryArgs,
 			]);
+		}
+
+		// Strength notes are not in `notes`, so the Notes panel refetches.
+		if (
+			Object.keys(
+				getReviewLinks({ strength_notes: response.strength_notes })
+			).length > 0 ||
+			unlinked.length > 0
+		) {
+			refreshCoreNotes();
 		}
 
 		// Also try to invalidate core/notes if it exists.

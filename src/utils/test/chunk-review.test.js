@@ -133,6 +133,24 @@ describe('mergeChunkResponses', () => {
 		expect(merged.note_count).toBe(1);
 	});
 
+	it('merges strength notes without counting them as feedback', () => {
+		const merged = mergeChunkResponses([
+			{
+				strength_notes: { a: 7 },
+				removed_strength_notes: [3],
+				note_count: 1,
+			},
+			{ strength_notes: [], removed_strength_notes: [] },
+			{ strength_notes: { c: 9 } },
+		]);
+
+		expect(merged.strength_notes).toEqual({ a: 7, c: 9 });
+		expect(merged.removed_strength_notes).toEqual([3]);
+		expect(merged.note_ids).toEqual([]);
+		expect(merged.block_mapping).toEqual({});
+		expect(merged.note_count).toBe(1);
+	});
+
 	it('keeps the comparison the first part made', () => {
 		const progress = { addressed: 2, still_open: 1 };
 		const merged = mergeChunkResponses([{ progress }, { progress }, {}]);
