@@ -46,9 +46,12 @@ class Web_Search {
 	private const MAX_TITLE_LENGTH = 200;
 
 	/**
-	 * Words that ask for research, sources or a fact check.
+	 * Phrases that ask for research, sources or a fact check.
+	 *
+	 * A search is billed, so a word like "link" or "reference" alone, as in
+	 * "remove this link", doesn't count: it needs a verb asking for one.
 	 */
-	private const RESEARCH_PATTERN = '/\b(?:research\w*|sources?|sourced|cite[sd]?|citing|citations?|references?|fact[- ]?check\w*|look\s+(?:\w+\s+)?up|verify|evidence|links?)\b/i';
+	private const RESEARCH_PATTERN = '/\b(?:research\w*|cite[sd]?|citing|fact[- ]?check\w*|look\s+(?:\w+\s+)?up|back\s+(?:\w+\s+)?up\s+with|(?:sources?|evidence|citations?)\s+for|(?:find|add|give|include|provide|need|want|link\s+to|with)\s+(?:(?:a|an|some|the|more|any|good|reliable|credible|real|its|their|a\s+few)\s+)*(?:sources?|references?|citations?|links?|evidence|studies|study|data))\b/i';
 
 	/**
 	 * Whether a request asks for research, sources or links.
@@ -122,6 +125,8 @@ class Web_Search {
 		}
 
 		try {
+			// A config or provider error also reads as no search, so the
+			// answer declines rather than failing. It is logged.
 			$use_search( new $web_search() );
 			return true === $is_supported();
 		} catch ( \Throwable $e ) {
@@ -134,7 +139,7 @@ class Web_Search {
 	 * Reads the pages a search found from an AI result.
 	 *
 	 * @param mixed $result Core GenerativeAiResult.
-	 * @return list<array{url: string, title: string}> Sources, without duplicates.
+	 * @return list<array{url: string, title: string}> Sources, without duplicates, at most MAX_SOURCES.
 	 */
 	public static function get_sources( mixed $result ): array {
 		/**
@@ -235,6 +240,10 @@ class Web_Search {
 				'url'   => $url,
 				'title' => mb_substr( $title, 0, self::MAX_TITLE_LENGTH ),
 			);
+			// Only the listed pages may be linked, so the reader can see each.
+			if ( count( $clean ) >= self::MAX_SOURCES ) {
+				break;
+			}
 		}
 		return $clean;
 	}

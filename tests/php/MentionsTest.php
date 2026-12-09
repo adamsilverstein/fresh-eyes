@@ -455,6 +455,7 @@ class MentionsTest extends TestCase {
 			'inside a path'  => array( 'See a/b.com/c.' ),
 			'number'         => array( 'Version 1.2/3 at 50 km/h.' ),
 			'domain alone'   => array( 'Visit example.com today.' ),
+			'missing space'  => array( 'That is done.Next/steps follow, as Mr.Smith/Jones said.' ),
 		);
 	}
 }

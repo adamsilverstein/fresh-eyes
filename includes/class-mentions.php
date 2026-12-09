@@ -48,9 +48,10 @@ class Mentions {
 	 * domain followed by a path, as in a citation like `nature.com/articles/x`.
 	 *
 	 * A bare domain needs the path, so words like `Node.js` or `e.g.` don't
-	 * count, and common file extensions are not read as a domain's ending.
+	 * count. The domain's ending must be lowercase and not a common file
+	 * extension, so `done.Next/steps` or `Node.js/Deno` is not an address.
 	 */
-	private const URL_PATTERN = '#(?:\b(?:https?://|www\.)|(?<![\w@./\\\\-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?!(?:js|jsx|ts|tsx|json|html?|php|css|scss|txt|md|py|rb|sh|xml|yml|yaml|jpe?g|png|gif|svg|pdf|zip)/)[a-z]{2,24}/)[^\s"\'<>\[\]\\\\]*#i';
+	private const URL_PATTERN = '#(?:\b(?:https?://|www\.)|(?<![\w@./\\\\-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?!(?:js|jsx|ts|tsx|json|html?|php|css|scss|txt|md|py|rb|sh|xml|yml|yaml|jpe?g|png|gif|svg|pdf|zip)/)(?-i:[a-z]{2,24})/)[^\s"\'<>\[\]\\\\]*#i';
 
 	/**
 	 * Elements whose text is quoted, not written by the note's author.

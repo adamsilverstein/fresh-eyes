@@ -544,10 +544,13 @@ class Reply_Service {
 
 		if ( $is_mention ) {
 			// Pages the search returned are the only new links allowed.
-			$sources = self::context_sources( $context ) . "\n" . implode( "\n", array_column( $found, 'url' ) );
-			$parsed  = self::remove_unsourced_links( $parsed, $sources );
-			$parsed  = self::keep_edit_in_selection( $parsed, $context, $parent_id );
-			$listed  = Web_Search::format_sources( $found );
+			$sources = self::context_sources( $context );
+			if ( array() !== $found ) {
+				$sources .= "\n" . implode( "\n", array_column( $found, 'url' ) );
+			}
+			$parsed = self::remove_unsourced_links( $parsed, $sources );
+			$parsed = self::keep_edit_in_selection( $parsed, $context, $parent_id );
+			$listed = Web_Search::format_sources( $found );
 			if ( '' !== $listed ) {
 				$parsed['reply'] .= "\n\n" . $listed;
 			}

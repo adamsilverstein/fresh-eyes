@@ -48,7 +48,11 @@ class WebSearchTest extends TestCase {
 			'cite'            => array( '@fresh-eyes cite this', true ),
 			'fact check'      => array( '@fresh-eyes fact-check the numbers', true ),
 			'look it up'      => array( '@fresh-eyes look it up', true ),
-			'verify'          => array( '@fresh-eyes can you verify this?', true ),
+			'sources for'     => array( '@fresh-eyes any sources for this?', true ),
+			'add references'  => array( '@fresh-eyes add some good references', true ),
+			'remove a link'   => array( '@fresh-eyes remove this link', false ),
+			'a reference'     => array( '@fresh-eyes fix the reference to Chapter 2', false ),
+			'verify grammar'  => array( '@fresh-eyes verify the grammar', false ),
 			'simplify'        => array( '@fresh-eyes simplify this', false ),
 			'tone'            => array( '@fresh-eyes adjust the tone', false ),
 			'resourceful'     => array( '@fresh-eyes make it sound resourceful', false ),
@@ -104,6 +108,22 @@ class WebSearchTest extends TestCase {
 				),
 			),
 			Web_Search::get_sources( null )
+		);
+	}
+
+	/**
+	 * Only as many pages as are listed are kept, so every allowed link is shown.
+	 */
+	public function test_get_sources_keeps_the_listed_number(): void {
+		$sources = array();
+		for ( $i = 1; $i <= 8; $i++ ) {
+			$sources[] = array( 'url' => 'https://example.com/' . $i );
+		}
+		$GLOBALS['test_filter_results'] = array( 'ai_feedback_web_search_sources' => $sources );
+
+		$this->assertSame(
+			array( 'https://example.com/1', 'https://example.com/2', 'https://example.com/3', 'https://example.com/4', 'https://example.com/5' ),
+			array_column( Web_Search::get_sources( null ), 'url' )
 		);
 	}
 
