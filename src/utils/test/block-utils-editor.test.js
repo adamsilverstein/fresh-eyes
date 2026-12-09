@@ -530,3 +530,174 @@ describe('a parent block’s own text, shared with the server', () => {
 		}
 	);
 });
+
+describe('synced patterns', () => {
+	const PATTERN =
+		'<!-- wp:paragraph --><p>Pattern first.</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Pattern second.</p><!-- /wp:paragraph -->';
+
+	/**
+	 * Load a post with a paragraph and a synced pattern, and the pattern's
+	 * blocks as its edit does: as controlled inner blocks.
+	 *
+	 * @param {string} patternMarkup The pattern's content.
+	 * @param {Object} [overrides]   The pattern block's `content` attribute.
+	 * @return {Object} Registry, blocks, the pattern block and getBlocks.
+	 */
+	function loadPost(patternMarkup, overrides) {
+		const registry = loadEditor(
+			parse(
+				`<!-- wp:paragraph --><p>Post text.</p><!-- /wp:paragraph --><!-- wp:block ${JSON.stringify(
+					{ ref: 12, ...(overrides ? { content: overrides } : {}) }
+				)} /-->`
+			)
+		);
+		const { getBlocks } = registry.select(blockEditorStore);
+		const pattern = getBlocks()[1];
+		if (patternMarkup !== null) {
+			const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+				registry.dispatch(blockEditorStore);
+			setHasControlledInnerBlocks(pattern.clientId, true);
+			replaceInnerBlocks(pattern.clientId, parse(patternMarkup));
+		}
+		return { registry, blocks: getBlocks(), pattern, getBlocks };
+	}
+
+	it('keeps a pattern’s blocks out of the post’s own blocks', () => {
+		const { blocks, pattern, getBlocks } = loadPost(PATTERN);
+
+		// Why the pattern needs reading on its own: its blocks are not inner
+		// blocks of the pattern block in the post's tree.
+		expect(blocks[1].name).toBe('core/block');
+		expect(blocks[1].innerBlocks).toEqual([]);
+		expect(getBlocks(pattern.clientId)).toHaveLength(2);
+	});
+
+	it('sends a synced pattern’s text as one block of its own', () => {
+		const { blocks, pattern, getBlocks } = loadPost(PATTERN);
+
+		const data = extractBlockData(blocks, getBlocks);
+
+		expect(data.map(({ name }) => name)).toEqual([
+			'core/paragraph',
+			'core/block',
+		]);
+		expect(data[1]).toMatchObject({
+			clientId: pattern.clientId,
+			name: 'core/block',
+			content: 'Pattern first.\n\nPattern second.',
+			anchor: getBlockAnchor(
+				'core/block',
+				'Pattern first.\n\nPattern second.'
+			),
+		});
+		// The pattern's own blocks aren't sent: a note or an edit on them
+		// would not be saved with the post.
+		const inner = getBlocks(pattern.clientId).map(
+			({ clientId }) => clientId
+		);
+		expect(data.some(({ clientId }) => inner.includes(clientId))).toBe(
+			false
+		);
+	});
+
+	it('sends a pattern’s overridden text, not the pattern’s own', () => {
+		const { blocks, getBlocks } = loadPost(
+			'<!-- wp:heading {"metadata":{"name":"Title","bindings":{"content":{"source":"core/pattern-overrides"}}}} --><h2 class="wp-block-heading">Default title</h2><!-- /wp:heading -->' +
+				'<!-- wp:paragraph {"metadata":{"name":"Intro","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Default intro.</p><!-- /wp:paragraph -->' +
+				'<!-- wp:paragraph {"metadata":{"name":"Cleared","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Cleared default.</p><!-- /wp:paragraph -->' +
+				'<!-- wp:paragraph {"metadata":{"name":"Kept","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Not overridden.</p><!-- /wp:paragraph -->' +
+				'<!-- wp:paragraph --><p>Not overridable.</p><!-- /wp:paragraph -->',
+			{
+				Title: { content: 'Post title' },
+				Intro: { content: 'Post <strong>intro</strong>.' },
+				Cleared: { content: '' },
+			}
+		);
+
+		const [, data] = extractBlockData(blocks, getBlocks);
+
+		expect(data.content).toBe(
+			'Post title\n\nPost intro.\n\nNot overridden.\n\nNot overridable.'
+		);
+	});
+
+	it('reads a synced pattern inside another block and inside a pattern', () => {
+		const registry = loadEditor(
+			parse(
+				'<!-- wp:group --><div class="wp-block-group"><!-- wp:block {"ref":12} /--></div><!-- /wp:group -->'
+			)
+		);
+		const { getBlocks } = registry.select(blockEditorStore);
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		const outer = getBlocks()[0].innerBlocks[0];
+		setHasControlledInnerBlocks(outer.clientId, true);
+		replaceInnerBlocks(
+			outer.clientId,
+			parse(
+				'<!-- wp:paragraph --><p>Outer.</p><!-- /wp:paragraph --><!-- wp:block {"ref":13} /-->'
+			)
+		);
+		const nested = getBlocks(outer.clientId)[1];
+		setHasControlledInnerBlocks(nested.clientId, true);
+		replaceInnerBlocks(
+			nested.clientId,
+			parse('<!-- wp:paragraph --><p>Nested.</p><!-- /wp:paragraph -->')
+		);
+
+		const data = extractBlockData(getBlocks(), getBlocks);
+
+		expect(data).toHaveLength(1);
+		expect(data[0]).toMatchObject({
+			clientId: outer.clientId,
+			name: 'core/block',
+			content: 'Outer.\n\nNested.',
+			parent: getBlocks()[0].clientId,
+		});
+	});
+
+	it('sends nothing for a pattern whose blocks are not loaded', () => {
+		const { blocks, getBlocks } = loadPost(null);
+
+		expect(
+			extractBlockData(blocks, getBlocks).map(({ name }) => name)
+		).toEqual(['core/paragraph']);
+	});
+
+	it('finds text in a post whose only text is in a synced pattern', () => {
+		const registry = loadEditor(parse('<!-- wp:block {"ref":12} /-->'));
+		const { getBlocks } = registry.select(blockEditorStore);
+		const [pattern] = getBlocks();
+
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(false);
+
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(pattern.clientId, true);
+		replaceInnerBlocks(pattern.clientId, parse(PATTERN));
+
+		// The post's blocks are unchanged when the pattern's blocks load.
+		expect(getBlocks()[0]).toBe(pattern);
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(true);
+	});
+
+	it('finds a synced pattern’s text inside a group once it loads', () => {
+		const registry = loadEditor(
+			parse(
+				'<!-- wp:group --><div class="wp-block-group"><!-- wp:block {"ref":12} /--></div><!-- /wp:group -->'
+			)
+		);
+		const { getBlocks } = registry.select(blockEditorStore);
+		const [group] = getBlocks();
+
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(false);
+
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(group.innerBlocks[0].clientId, true);
+		replaceInnerBlocks(group.innerBlocks[0].clientId, parse(PATTERN));
+
+		expect(getBlocks()[0]).toBe(group);
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(true);
+	});
+});

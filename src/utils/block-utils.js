@@ -170,23 +170,129 @@ export function getBlockOwnHTML(block) {
 }
 
 /**
+ * Name of the synced pattern block, which shows a pattern stored on its own
+ * and shared by every post that uses it.
+ */
+export const SYNCED_PATTERN = 'core/block';
+
+/**
+ * Binding source of a pattern block's overrides.
+ */
+const PATTERN_OVERRIDES = 'core/pattern-overrides';
+
+/**
+ * A block in a synced pattern, with the post's overrides applied.
+ *
+ * A pattern's blocks hold the pattern's own attributes. Text overridden in
+ * this post is in the pattern block's `content` attribute, keyed by the
+ * block's `metadata.name`, as Gutenberg's pattern overrides source reads it.
+ *
+ * @param {Object} block     Block in the pattern.
+ * @param {Object} overrides The pattern block's `content` attribute.
+ * @return {Object} The block as it shows in the post.
+ */
+function withOverrides(block, overrides) {
+	const { name, bindings } = block.attributes?.metadata ?? {};
+	const values = name ? overrides?.[name] : undefined;
+	if (!values || !bindings) {
+		return block;
+	}
+	const isBound = (attribute) =>
+		(bindings[attribute] ?? bindings.__default)?.source ===
+		PATTERN_OVERRIDES;
+	const attributes = { ...block.attributes };
+	let changed = false;
+	for (const [attribute, value] of Object.entries(values)) {
+		if (isBound(attribute)) {
+			// An empty string stands for an attribute cleared in the post.
+			attributes[attribute] = value === '' ? undefined : value;
+			changed = true;
+		}
+	}
+	return changed ? { ...block, attributes } : block;
+}
+
+/**
+ * Text of a synced pattern's blocks, as they show in the post.
+ *
+ * The pattern's blocks are not its inner blocks in the post's tree: they are
+ * held apart as the pattern block's controlled inner blocks, read with the
+ * block editor's `getBlocks( clientId )`.
+ *
+ * @param {Object}                          pattern   Pattern block.
+ * @param {(clientId?: string) => Object[]} getBlocks The block editor's `getBlocks` selector.
+ * @return {string[]} Text of each block with text, in order.
+ */
+function getPatternTexts(pattern, getBlocks) {
+	const overrides = pattern.attributes?.content;
+	const texts = [];
+	const read = (blocks) => {
+		for (const block of blocks) {
+			if (block.name === SYNCED_PATTERN) {
+				texts.push(...getPatternTexts(block, getBlocks));
+				continue;
+			}
+			const shown = withOverrides(block, overrides);
+			const text = getReviewText(shown, getBlockOwnHTML(shown)).trim();
+			if (text.replace(/[￼\s]/g, '') !== '') {
+				texts.push(text);
+			}
+			read(block.innerBlocks ?? []);
+		}
+	};
+	read(getBlocks?.(pattern.clientId) ?? []);
+	return texts;
+}
+
+/**
  * Recursively extract blocks with their clientIds and content.
  *
  * Inner blocks carry their parent's client ID, so the server can tell a
  * block from the blocks inside it.
  *
- * @param {Array}  blocks   Array of blocks from the editor.
- * @param {string} [parent] Client ID of the blocks' parent, '' at the top level.
+ * A synced pattern is sent as one block, named `core/block`, with the text
+ * of all of its blocks. Its text belongs to the pattern, not the post, so
+ * the server reviews it without proposing edits, and a note on it is kept on
+ * the pattern block in this post. Without `getBlocks` it is left out.
+ *
+ * @param {Array}                           blocks      Array of blocks from the editor.
+ * @param {(clientId?: string) => Object[]} [getBlocks] The block editor's `getBlocks` selector, to read synced patterns.
  * @return {Array} Simplified block data for API.
  */
-export function extractBlockData(blocks, parent = '') {
+export function extractBlockData(blocks, getBlocks) {
+	return extractBlocks(blocks, getBlocks, '');
+}
+
+/**
+ * Extract blocks' data for extractBlockData().
+ *
+ * @param {Array}                           blocks    Array of blocks from the editor.
+ * @param {(clientId?: string) => Object[]} getBlocks The block editor's `getBlocks` selector.
+ * @param {string}                          parent    Client ID of the blocks' parent, '' at the top level.
+ * @return {Array} Simplified block data for API.
+ */
+function extractBlocks(blocks, getBlocks, parent) {
 	const result = [];
 
 	for (const block of blocks) {
+		if (block.name === SYNCED_PATTERN) {
+			const content = getPatternTexts(block, getBlocks).join('\n\n');
+			if (content) {
+				result.push({
+					clientId: block.clientId,
+					name: block.name,
+					content,
+					anchor: getBlockAnchor(block.name, content),
+					...(parent ? { parent } : {}),
+				});
+			}
+			continue;
+		}
+
 		const rawContent = getBlockOwnHTML(block);
 		const content = getReviewText(block, rawContent);
 		// Objects alone, like a cover's image (U+FFFC), are no text to review.
-		const hasText = content.replace(/[\uFFFC\s]/g, '') !== '';
+		const hasText = content.replace(/[￼\s]/g, '') !== '';
 
 		// Only include blocks with actual content, and images, whose alt
 		// text is reviewed even without a caption.
@@ -211,7 +317,9 @@ export function extractBlockData(blocks, parent = '') {
 
 		// Recursively process inner blocks
 		if (block.innerBlocks && block.innerBlocks.length > 0) {
-			result.push(...extractBlockData(block.innerBlocks, block.clientId));
+			result.push(
+				...extractBlocks(block.innerBlocks, getBlocks, block.clientId)
+			);
 		}
 	}
 
@@ -236,37 +344,61 @@ let hasTextCacheTypes;
 /**
  * Check if blocks array contains any text content.
  *
- * @param {Array} blocks Array of blocks from the editor.
+ * @param {Array}                           blocks      Array of blocks from the editor.
+ * @param {(clientId?: string) => Object[]} [getBlocks] The block editor's `getBlocks` selector, to read synced patterns.
  * @return {boolean} True if blocks contain text content.
  */
-export function hasTextContent(blocks) {
+export function hasTextContent(blocks, getBlocks) {
 	// The same array until a type is registered or unregistered.
 	const types = getBlockTypes();
 	if (types !== hasTextCacheTypes) {
 		hasTextCache = new WeakMap();
 		hasTextCacheTypes = types;
 	}
-	return someHaveText(blocks);
+	return someHaveText(blocks, getBlocks);
 }
 
 /**
  * Whether any of the blocks, inner blocks included, has text.
  *
- * @param {Array} blocks Array of blocks from the editor.
+ * @param {Array}                           blocks    Array of blocks from the editor.
+ * @param {(clientId?: string) => Object[]} getBlocks The block editor's `getBlocks` selector.
  * @return {boolean} True if blocks contain text content.
  */
-function someHaveText(blocks) {
+function someHaveText(blocks, getBlocks) {
 	return blocks.some((block) => {
 		if (!block.name) {
 			return false;
 		}
+		// Not cached: the pattern block stays the same object when its
+		// pattern's blocks load or change.
+		if (block.name === SYNCED_PATTERN) {
+			return getPatternTexts(block, getBlocks).length > 0;
+		}
 		if (!hasTextCache.has(block)) {
 			const text = extractTextContent(getBlockOwnHTML(block));
-			hasTextCache.set(
-				block,
-				text.trim().length > 0 || someHaveText(block.innerBlocks ?? [])
-			);
+			const hasText =
+				text.trim().length > 0 ||
+				someHaveText(block.innerBlocks ?? [], getBlocks);
+			// Nor is a block holding a pattern whose text may yet load.
+			if (!hasText && hasPattern(block.innerBlocks ?? [])) {
+				return false;
+			}
+			hasTextCache.set(block, hasText);
 		}
 		return hasTextCache.get(block);
 	});
+}
+
+/**
+ * Whether any of the blocks, inner blocks included, is a synced pattern.
+ *
+ * @param {Array} blocks Array of blocks from the editor.
+ * @return {boolean} True if a block is a synced pattern.
+ */
+function hasPattern(blocks) {
+	return blocks.some(
+		(block) =>
+			block.name === SYNCED_PATTERN || hasPattern(block.innerBlocks ?? [])
+	);
 }

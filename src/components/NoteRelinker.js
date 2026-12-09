@@ -51,7 +51,11 @@ export default function NoteRelinker() {
 				}
 
 				const blockEditor = registry.select(blockEditorStore);
-				const relinks = getNoteRelinks(blockEditor.getBlocks(), notes);
+				const relinks = getNoteRelinks(
+					blockEditor.getBlocks(),
+					notes,
+					blockEditor.getBlocks
+				);
 				const clientIds = Object.keys(relinks);
 				if (clientIds.length === 0) {
 					return;

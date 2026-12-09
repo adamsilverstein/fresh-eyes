@@ -52,12 +52,13 @@ const matchKey = (name, anchor) => `${name}\n${anchor}`;
  * key matches more free blocks than notes, the right block is unknown and
  * the notes stay unlinked, since a wrong link is worse than none.
  *
- * @param {Array}    blocks Editor blocks.
- * @param {Object[]} notes  AI notes for the post, with `parent`, `block_name`,
- *                          `block_anchor` and `review_id`.
+ * @param {Array}                           blocks      Editor blocks.
+ * @param {Object[]}                        notes       AI notes for the post, with `parent`, `block_name`,
+ *                                                      `block_anchor` and `review_id`.
+ * @param {(clientId?: string) => Object[]} [getBlocks] The block editor's `getBlocks` selector, to read synced patterns.
  * @return {Object} Map of block clientId to note ID.
  */
-export function getNoteRelinks(blocks, notes) {
+export function getNoteRelinks(blocks, notes, getBlocks) {
 	const linked = new Set();
 	const free = [];
 	collectLinks(blocks, linked, free);
@@ -72,7 +73,7 @@ export function getNoteRelinks(blocks, notes) {
 		}
 		keys.get(clientId).add(key);
 	};
-	for (const block of extractBlockData(blocks)) {
+	for (const block of extractBlockData(blocks, getBlocks)) {
 		addKey(block.clientId, matchKey(block.name, block.anchor));
 	}
 	for (const block of free) {
