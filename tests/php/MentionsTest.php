@@ -7,6 +7,7 @@
 
 namespace AI_Feedback\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use AI_Feedback\Fresh_Eyes_User;
 use AI_Feedback\Mentions;
@@ -396,6 +397,64 @@ class MentionsTest extends TestCase {
 				),
 				$sources
 			)
+		);
+	}
+
+	/**
+	 * A citation written as a bare domain with a path is a link too.
+	 */
+	public function test_removes_unsourced_bare_domain_citations(): void {
+		$sources = 'See https://nature.com/articles/real';
+
+		$this->assertSame(
+			'Per nature.com/articles/real and [link removed]. Also: [link removed])',
+			Mentions::remove_unsourced_urls( 'Per nature.com/articles/real and nature.com/articles/made-up. Also: journals.example.co.uk/vol/2)', $sources )
+		);
+		$this->assertTrue(
+			Mentions::edit_has_unsourced_url(
+				array(
+					'type'    => 'replace_text',
+					'replace' => 'as shown in made-up.example/study',
+				),
+				$sources
+			)
+		);
+	}
+
+	/**
+	 * A bare domain written in the sources counts as a source.
+	 */
+	public function test_bare_domain_in_sources_is_a_source(): void {
+		$this->assertSame(
+			'Read https://www.example.com/guide.',
+			Mentions::remove_unsourced_urls( 'Read https://www.example.com/guide.', 'The guide is at example.com/guide' )
+		);
+	}
+
+	/**
+	 * Words with dots and slashes that are not addresses stay.
+	 *
+	 * @param string $text Text.
+	 */
+	#[DataProvider( 'provide_not_addresses' )]
+	public function test_text_that_is_not_an_address_stays( string $text ): void {
+		$this->assertSame( array(), Mentions::find_urls( $text ) );
+		$this->assertSame( $text, Mentions::remove_unsourced_urls( $text, '' ) );
+	}
+
+	/**
+	 * Text with dots and slashes that is not a web address.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function provide_not_addresses(): array {
+		return array(
+			'file extension' => array( 'Run Node.js/Deno or edit index.html/foo.' ),
+			'abbreviation'   => array( 'Use e.g./i.e. sparingly.' ),
+			'email'          => array( 'Write to me@example.com/x.' ),
+			'inside a path'  => array( 'See a/b.com/c.' ),
+			'number'         => array( 'Version 1.2/3 at 50 km/h.' ),
+			'domain alone'   => array( 'Visit example.com today.' ),
 		);
 	}
 }

@@ -43,10 +43,14 @@ class Mentions {
 	private const LINK_ATTRIBUTES = 'href|src|srcset|cite|action|formaction|poster|data|background|longdesc|usemap|xlink:href|ping';
 
 	/**
-	 * A web address in text: `http(s)://` or `www.` up to whitespace,
-	 * quotes, brackets or a backslash.
+	 * A web address in text, up to whitespace, quotes, brackets or a
+	 * backslash: one starting with `http(s)://` or `www.`, or a bare
+	 * domain followed by a path, as in a citation like `nature.com/articles/x`.
+	 *
+	 * A bare domain needs the path, so words like `Node.js` or `e.g.` don't
+	 * count, and common file extensions are not read as a domain's ending.
 	 */
-	private const URL_PATTERN = '#\b(?:https?://|www\.)[^\s"\'<>\[\]\\\\]+#i';
+	private const URL_PATTERN = '#(?:\b(?:https?://|www\.)|(?<![\w@./\\\\-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?!(?:js|jsx|ts|tsx|json|html?|php|css|scss|txt|md|py|rb|sh|xml|yml|yaml|jpe?g|png|gif|svg|pdf|zip)/)[a-z]{2,24}/)[^\s"\'<>\[\]\\\\]*#i';
 
 	/**
 	 * Elements whose text is quoted, not written by the note's author.
