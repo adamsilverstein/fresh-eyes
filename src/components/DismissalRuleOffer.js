@@ -6,9 +6,7 @@
  * until they click Remember; Not now starts the count again.
  */
 import { Notice } from '@wordpress/components';
-import { speak } from '@wordpress/a11y';
 import { useDispatch, useSelect } from '@wordpress/data';
-import { useEffect } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { STORE_NAME } from '../store';
 import RememberRule from './RememberRule';
@@ -21,20 +19,6 @@ export default function DismissalRuleOffer() {
 	const { clearRuleOffer } = useDispatch(STORE_NAME);
 
 	const kind = offer?.kind;
-	useEffect(() => {
-		if (kind) {
-			speak(
-				sprintf(
-					/* translators: %s: what the dismissed notes flag, for example "passive voice". */
-					__(
-						'Fresh Eyes can stop flagging %s. See the offer in the sidebar.',
-						'fresh-eyes'
-					),
-					kind
-				)
-			);
-		}
-	}, [kind]);
 
 	if (!offer?.text || !kind) {
 		return null;
@@ -45,6 +29,13 @@ export default function DismissalRuleOffer() {
 			className="ai-feedback-dismissal-offer"
 			status="info"
 			isDismissible={false}
+			// Notice would otherwise render its children to a string to
+			// announce them, and the rule field inside can't render that way.
+			spokenMessage={sprintf(
+				/* translators: %s: what the dismissed notes flag, for example "passive voice". */
+				__('Fresh Eyes can stop flagging %s.', 'fresh-eyes'),
+				kind
+			)}
 		>
 			<p className="ai-feedback-dismissal-offer-title">
 				<strong>{__('Stop flagging this?', 'fresh-eyes')}</strong>

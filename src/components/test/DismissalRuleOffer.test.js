@@ -76,7 +76,8 @@ describe('DismissalRuleOffer', () => {
 			"Don't flag passive voice."
 		);
 		expect(speak).toHaveBeenCalledWith(
-			expect.stringContaining('stop flagging passive voice')
+			'Fresh Eyes can stop flagging passive voice.',
+			expect.anything()
 		);
 		// Nothing is saved without a click.
 		expect(apiFetch).not.toHaveBeenCalledWith(
