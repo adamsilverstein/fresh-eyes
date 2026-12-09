@@ -459,6 +459,7 @@ The plugin primarily uses WordPress's existing comment system for Notes, with cu
 | `review_id` | string | UUID linking notes from same review |
 | `feedback_category` | string | content, tone, flow, design, grammar |
 | `feedback_severity` | string | suggestion, important, critical |
+| `feedback_kind` | string | Short name of what the note flags, eg. "passive voice", for counting dismissals |
 | `ai_model` | string | Model used for this feedback |
 
 #### Options (Settings)
@@ -475,6 +476,7 @@ The plugin primarily uses WordPress's existing comment system for Notes, with cu
 | Meta Key | Type | Description |
 |----------|------|-------------|
 | `{prefix}ai_feedback_personal_house_style` | array | User's own house style rules on one site, `{ id, text }` each. Site-prefixed like `update_user_option()` |
+| `{prefix}ai_feedback_dismissed_kinds` | array | User's dismissals by kind of note on one site, `{ kind, notes, time }` each, for the offer to stop flagging a kind. Site-prefixed |
 | `ai_feedback_model_preference` | string | User's preferred model |
 | `ai_feedback_dismissed_tips` | array | Onboarding tips user has dismissed |
 

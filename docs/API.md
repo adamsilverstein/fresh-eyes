@@ -711,6 +711,8 @@ POST /wp-json/ai-feedback/v1/notes/456/resolve
 X-WP-Nonce: {nonce}
 ```
 
+Pass `"dismissed": true` when the user dismissed the note by hand, rather than resolving it by applying its fix. That counts toward the [offer after repeated dismissals](#offer-after-repeated-dismissals), and the response's `rule_offer` holds the offer when it is due (otherwise null). `POST /notes/{id}/unresolve` takes the same flag to take a dismissal back, and returns the note's `kind` and the `rule_offer` still due for it, if any.
+
 #### Response
 
 **Success (200 OK):**
@@ -835,6 +837,8 @@ Add a rule. `scope` is `user` (default) or `site`; `site` requires `manage_optio
 
 `note_id` is optional: the AI reply that proposed the rule, which is then marked `saved`. It requires `edit_post` on that reply's post.
 
+`kind` is optional: the kind of note the rule stops flagging, when it is saved from the [offer after repeated dismissals](#offer-after-repeated-dismissals). That kind's dismissal count starts again.
+
 ### PUT /house-style/{id}, DELETE /house-style/{id}
 
 Change a rule's `text`, or remove it. Pass the rule's `scope` (`user` by default; `site` requires `manage_options`). Returns the lists, or `404` when the rule is gone.
@@ -842,6 +846,14 @@ Change a rule's `text`, or remove it. Pass the rule's `scope` (`user` by default
 ### POST /house-style/proposals/{note_id}/dismiss
 
 Record that the author doesn't want to keep a rule an AI reply proposed, so the thread stops offering it. Requires `edit_post` on the reply's post.
+
+### POST /house-style/dismissal-offers/dismiss
+
+Record that the author skipped the offer to stop flagging a kind of note (**Not now**). The kind's dismissal count starts again, so it is offered again only after as many more dismissals. Requires `edit_posts`.
+
+```json
+{ "kind": "passive voice" }
+```
 
 ### POST /house-style/suggestions/posts
 
@@ -871,6 +883,15 @@ Nothing is stored by this request beyond the hourly limit's timestamp.
 ### How replies propose a rule
 
 The reply prompt lists the rules and lets the AI add `"remember": "short rule"` to its JSON when the author states a standing preference, such as "we always write WordPress with a capital P". The rule is sanitized like a saved one and stored in the reply's `feedback_house_rule` comment meta, unless the author's reviews already follow it. Nothing is saved as a rule until the author clicks **Remember**, after editing the text if they like.
+
+### Offer after repeated dismissals
+
+An author who keeps dismissing the same kind of note is offered a rule to stop flagging it.
+
+- **Kinds.** The review prompt asks each item for a `kind`: a short generic name for what it flags, such as "passive voice". It is sanitized like a rule, at most 60 characters, and stored in the note's `feedback_kind` comment meta. Proofreading (`grammar`) items have none. So the same kind keeps the same name, the prompt also lists up to 10 kinds the user dismissed before, quoted and framed as names only. No extra AI request is made.
+- **What counts.** Only the sidebar's **Dismiss** counts: it sends `"dismissed": true` to [POST /notes/{id}/resolve](#post-notesidresolve). A note resolved by applying its fix or accepting its suggestion is not a dismissal. **Undo** and **Restore** send `"dismissed": true` to `/unresolve` and take the dismissal back.
+- **Storage.** Per user and per site, across posts, in the site-prefixed `{table prefix}ai_feedback_dismissed_kinds` user meta: up to 50 kinds (the least recently dismissed go first), each with the IDs of up to 10 dismissed notes, so dismissing the same note twice counts once. Part of the core personal data export and eraser tools, and removed on uninstall.
+- **The offer.** On the third dismissal of a kind (`ai_feedback_dismissal_rule_threshold`), the resolve response carries `rule_offer`: `{ "kind": "passive voice", "text": "Don't flag passive voice.", "count": 3 }`. It is left out when the user's reviews already follow that rule. The sidebar shows **Stop flagging this?** with the rule in an editable field; nothing is saved until the author clicks **Remember**, which saves it through [POST /house-style](#post-house-style) with `kind`. Saving it or choosing **Not now** starts the kind's count again.
 
 ---
 
@@ -1201,6 +1222,16 @@ add_filter( 'ai_feedback_house_style_rules', function( array $rules, int $user_i
     $rules[] = 'Write WordPress with a capital P';
     return $rules;
 }, 10, 2 );
+```
+
+#### `ai_feedback_dismissal_rule_threshold`
+
+How many notes of one kind a user dismisses before the [offer to stop flagging it](#offer-after-repeated-dismissals). Default 3, kept between 2 and 10.
+
+```php
+add_filter( 'ai_feedback_dismissal_rule_threshold', function (): int {
+    return 5;
+} );
 ```
 
 #### `ai_feedback_house_style_sample_size`

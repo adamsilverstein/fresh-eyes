@@ -22,7 +22,7 @@ Fresh Eyes is an AI agent that reviews your posts right in the block editor, lik
 * 🔄 **Multiple AI Providers**: Works with Anthropic, OpenAI, Google, and any other registered AI provider
 * 🎯 **Focus Areas**: Content Quality, Tone & Voice, Flow & Structure, Design & Formatting
 * 👀 **Reader Personas**: Read it as a Copy editor, Skeptical expert, First-time visitor or Busy skimmer, and say who the post is for
-* 📏 **House Style**: Tell it how you write once, in a reply or in Review Settings, and later reviews follow it. Or let it suggest rules from your published posts and keep the ones you want
+* 📏 **House Style**: Tell it how you write once, in a reply or in Review Settings, and later reviews follow it. Or let it suggest rules from your published posts and keep the ones you want. Keep dismissing one kind of note and it offers to stop flagging it
 
 = Requirements =
 
@@ -84,7 +84,7 @@ So you can pick Fresh Eyes from the `@` menu in a note, the plugin adds a hidden
 
 = What happens to my data when I delete the plugin? =
 
-Deactivating keeps everything. Deleting the plugin from the Plugins screen removes its settings and personal data: the review settings, house style rules (site and personal, on every site of a network), review history, usage analytics, rate limit records, its editor preferences, cached data, pending AI replies and the hidden Fresh Eyes user. On a site with a persistent object cache, cached review sessions and model lists can't be looked up by name, so they stay in the cache until they expire, within an hour. Notes are kept, with their feedback details, since they are your editorial record: reinstalling picks up where you left off.
+Deactivating keeps everything. Deleting the plugin from the Plugins screen removes its settings and personal data: the review settings, house style rules (site and personal, on every site of a network), dismissal counts, review history, usage analytics, rate limit records, its editor preferences, cached data, pending AI replies and the hidden Fresh Eyes user. On a site with a persistent object cache, cached review sessions and model lists can't be looked up by name, so they stay in the cache until they expire, within an hour. Notes are kept, with their feedback details, since they are your editorial record: reinstalling picks up where you left off.
 
 == Screenshots ==
 
