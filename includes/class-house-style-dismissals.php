@@ -217,8 +217,13 @@ class House_Style_Dismissals {
 		 * @param int $threshold Dismissals. Kept between 2 and 10.
 		 */
 		$threshold = apply_filters( 'ai_feedback_dismissal_rule_threshold', self::DEFAULT_THRESHOLD );
-		$threshold = is_numeric( $threshold ) ? (int) $threshold : self::DEFAULT_THRESHOLD;
-		return max( 2, min( 10, $threshold ) );
+		/**
+		 * A filter can return anything.
+		 *
+		 * @var mixed $threshold
+		 */
+
+		return is_numeric( $threshold ) ? max( 2, min( 10, (int) $threshold ) ) : self::DEFAULT_THRESHOLD;
 	}
 
 	/**
@@ -416,7 +421,7 @@ class House_Style_Dismissals {
 	/**
 	 * Save a user's dismissals, dropping the least recent kinds over the cap.
 	 *
-	 * @param int                                                           $user_id User ID.
+	 * @param int                                                             $user_id User ID.
 	 * @param array<string, array{kind: string, notes: list<int>, time: int}> $entries Entries by comparison key.
 	 */
 	private static function save( int $user_id, array $entries ): void {
