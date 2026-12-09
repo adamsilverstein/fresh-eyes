@@ -8,6 +8,7 @@
 namespace AI_Feedback\Tests;
 
 use PHPUnit\Framework\TestCase;
+use AI_Feedback\House_Style_Dismissals;
 use AI_Feedback\Notes_Controller;
 use AI_Feedback\Notes_Manager;
 use WP_REST_Request;
@@ -44,7 +45,7 @@ class NotesThreadResolutionTest extends TestCase {
 	 * Clean up capability overrides.
 	 */
 	protected function tearDown(): void {
-		unset( $GLOBALS['test_current_user_can'], $GLOBALS['test_dispatched_calls'] );
+		unset( $GLOBALS['test_current_user_can'], $GLOBALS['test_dispatched_calls'], $GLOBALS['test_user_meta'], $GLOBALS['test_current_user_id'] );
 		parent::tearDown();
 	}
 
@@ -395,5 +396,117 @@ class NotesThreadResolutionTest extends TestCase {
 			$this->assertSame( 'Dev C:\\path\\new "Ed"', $marker->comment_author, $resolved ? 'resolve' : 'reopen' );
 			$this->assertSame( $resolved ? 'resolved' : 'reopen', get_comment_meta( (int) $marker->comment_ID, '_wp_note_status', true ) );
 		}
+	}
+
+	/**
+	 * Request to dismiss or restore a note from the sidebar.
+	 *
+	 * @param  int  $note_id   Note ID.
+	 * @param  bool $dismissed Whether the request says the user dismissed it.
+	 * @return WP_REST_Request Request.
+	 */
+	private function dismiss_request( int $note_id, bool $dismissed = true ): WP_REST_Request {
+		$request = $this->request_for( $note_id );
+		$request->set_param( 'dismissed', $dismissed );
+		return $request;
+	}
+
+	/**
+	 * Add AI notes of one kind.
+	 *
+	 * @param  string $kind  Kind.
+	 * @param  int    $count How many.
+	 * @return list<int> Note IDs.
+	 */
+	private function add_kind_notes( string $kind, int $count ): array {
+		$ids = array();
+		for ( $i = 0; $i < $count; $i++ ) {
+			$id = $this->add_note( 0, true, 10 + $i );
+			$GLOBALS['test_comment_meta'][ $id ][ House_Style_Dismissals::NOTE_META_KEY ] = $kind;
+			$ids[] = $id;
+		}
+		return $ids;
+	}
+
+	/**
+	 * Response data of a controller call.
+	 *
+	 * @param  mixed $response Response.
+	 * @return array<string, mixed>
+	 */
+	private static function data( mixed $response ): array {
+		self::assertInstanceOf( \WP_REST_Response::class, $response );
+		$data = $response->get_data();
+		self::assertIsArray( $data );
+		/** @var array<string, mixed> $data */
+		return $data;
+	}
+
+	/**
+	 * The third dismissal of a kind, across posts, comes back with an offer.
+	 */
+	public function test_dismissals_offer_a_rule(): void {
+		$GLOBALS['test_current_user_id'] = 7;
+		$GLOBALS['test_user_meta']       = array();
+		$controller                      = new Notes_Controller();
+		list( $a, $b, $c )               = $this->add_kind_notes( 'passive voice', 3 );
+
+		$this->assertNull( self::data( $controller->resolve_note( $this->dismiss_request( $a ) ) )['rule_offer'] );
+		$this->assertNull( self::data( $controller->resolve_note( $this->dismiss_request( $b ) ) )['rule_offer'] );
+		$offer = self::data( $controller->resolve_note( $this->dismiss_request( $c ) ) )['rule_offer'];
+
+		$this->assertIsArray( $offer );
+		$this->assertSame( 'passive voice', $offer['kind'] );
+		$this->assertSame( "Don't flag passive voice.", $offer['text'] );
+	}
+
+	/**
+	 * A note resolved by applying its fix is not a dismissal.
+	 */
+	public function test_resolving_without_dismissing_is_not_counted(): void {
+		$GLOBALS['test_current_user_id'] = 7;
+		$GLOBALS['test_user_meta']       = array();
+		$controller                      = new Notes_Controller();
+		list( $a, $b, $c )               = $this->add_kind_notes( 'passive voice', 3 );
+
+		$controller->resolve_note( $this->request_for( $a ) );
+		$controller->resolve_note( $this->dismiss_request( $b, false ) );
+		$data = self::data( $controller->resolve_note( $this->dismiss_request( $c ) ) );
+
+		$this->assertNull( $data['rule_offer'] );
+		$this->assertSame( array( 'passive voice' ), House_Style_Dismissals::get_prompt_kinds( 7 ) );
+	}
+
+	/**
+	 * Restoring a dismissed note takes the dismissal back, and the offer with it.
+	 */
+	public function test_restoring_takes_the_dismissal_back(): void {
+		$GLOBALS['test_current_user_id'] = 7;
+		$GLOBALS['test_user_meta']       = array();
+		$controller                      = new Notes_Controller();
+		list( $a, $b, $c )               = $this->add_kind_notes( 'passive voice', 3 );
+		foreach ( array( $a, $b, $c ) as $id ) {
+			$controller->resolve_note( $this->dismiss_request( $id ) );
+		}
+
+		$data = self::data( $controller->unresolve_note( $this->dismiss_request( $c ) ) );
+
+		$this->assertSame( 'passive voice', $data['kind'] );
+		$this->assertNull( $data['rule_offer'] );
+		$this->assertNull( self::data( $controller->resolve_note( $this->dismiss_request( $a ) ) )['rule_offer'] );
+	}
+
+	/**
+	 * A note that isn't AI feedback is never counted.
+	 */
+	public function test_non_ai_note_is_not_counted(): void {
+		$GLOBALS['test_current_user_id'] = 7;
+		$GLOBALS['test_user_meta']       = array();
+		$note                            = $this->add_note( 0, false );
+		$GLOBALS['test_comment_meta'][ $note ][ House_Style_Dismissals::NOTE_META_KEY ] = 'passive voice';
+
+		( new Notes_Controller() )->resolve_note( $this->dismiss_request( $note ) );
+
+		$this->assertSame( array(), House_Style_Dismissals::get_prompt_kinds( 7 ) );
 	}
 }
