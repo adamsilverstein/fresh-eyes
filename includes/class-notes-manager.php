@@ -308,6 +308,9 @@ class Notes_Manager {
 			return $text;
 		}
 		$meta = get_comment_meta( (int) $comment->comment_ID );
+		if ( is_array( $meta ) && '1' === self::first_meta( $meta, Strength_Notes::META_KEY ) ) {
+			return rtrim( $text ) . "\n\n" . self::strength_badge();
+		}
 		if ( ! is_array( $meta ) || '1' !== self::first_meta( $meta, 'ai_feedback' ) ) {
 			return $text;
 		}
@@ -409,6 +412,18 @@ class Notes_Manager {
 		$values = $meta[ $key ] ?? null;
 		$value  = is_array( $values ) ? ( $values[0] ?? '' ) : '';
 		return is_string( $value ) ? $value : '';
+	}
+
+	/**
+	 * The badge that tells a strength note from feedback in the Notes panel.
+	 *
+	 * @return string HTML badge.
+	 */
+	public static function strength_badge(): string {
+		return sprintf(
+			'<span class="ai-feedback-badge ai-feedback-category-strength">%s</span>',
+			esc_html__( 'Strength', 'fresh-eyes' )
+		);
 	}
 
 	/**

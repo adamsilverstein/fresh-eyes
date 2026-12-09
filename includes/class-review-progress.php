@@ -148,6 +148,11 @@ class Review_Progress {
 				continue;
 			}
 
+			// Praise is never something to address.
+			if ( Strength_Notes::is_strength_note( (int) $note->comment_ID ) ) {
+				continue;
+			}
+
 			// The Notes panel deletes a note by trashing it. Like the editor,
 			// which never loads trashed or spam notes, leave it out of the
 			// counts, but keep comparing it in case it comes back.

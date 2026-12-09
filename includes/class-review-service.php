@@ -301,6 +301,10 @@ class Review_Service {
 			$review_data['answered_by'] = $answered_by['answered_by'];
 		}
 
+		// Strength notes from earlier reviews go first, so new ones replace them.
+		$strength_notes    = new Strength_Notes();
+		$removed_strengths = $strength_notes->remove_previous( $post_id, $review_id );
+
 		// Create WordPress Notes from feedback.
 		// For continuation reviews, append to existing threads where possible.
 		$note_result = $this->create_notes_with_threading(
@@ -308,6 +312,13 @@ class Review_Service {
 			$post_id,
 			$review_data,
 			$is_continuation
+		);
+
+		$strength_result = array(
+			'strength_notes'         => Strength_Notes::is_enabled() && is_array( $strengths ) && is_array( $blocks ) && is_array( $feedback_items )
+				? $strength_notes->create( $strengths, $post_id, $blocks, $feedback_items, $review_data, $removed_strengths )
+				: array(),
+			'removed_strength_notes' => $removed_strengths,
 		);
 
 		// Check if note creation failed.
@@ -327,7 +338,7 @@ class Review_Service {
 				'block_mapping' => array(),
 				'note_count'    => count( $feedback_items ),
 				'notes_error'   => $note_result->get_error_message(),
-			) + $persona + $answered_by + $this->build_skipped_images_result();
+			) + $strength_result + $persona + $answered_by + $this->build_skipped_images_result();
 
 			$this->fire_review_completed( $post_id, $result );
 
@@ -357,7 +368,7 @@ class Review_Service {
 			'strengths'     => $strengths,
 			'note_count'    => count( $note_ids ),
 			'timestamp'     => $review_data['timestamp'],
-		) + $persona + $answered_by + $this->build_skipped_images_result();
+		) + $strength_result + $persona + $answered_by + $this->build_skipped_images_result();
 
 		$this->fire_review_completed( $post_id, $result );
 

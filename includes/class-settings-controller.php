@@ -162,6 +162,7 @@ class Settings_Controller extends WP_REST_Controller {
 			'feedback_locale'       => User_Preferences::get( 'ai_feedback_feedback_locale', 'auto' ),
 			'default_persona'       => Personas::normalize( User_Preferences::get( 'ai_feedback_default_persona', Personas::DEFAULT_PERSONA ) ),
 			'review_audience'       => Personas::sanitize_audience( User_Preferences::get( 'ai_feedback_review_audience', '' ) ),
+			'strength_notes'        => Strength_Notes::is_enabled(),
 			'available_personas'    => Personas::get_for_rest(),
 			'available_models'      => $this->get_available_models(),
 			'available_focus_areas' => $this->get_available_focus_areas(),
@@ -286,6 +287,16 @@ class Settings_Controller extends WP_REST_Controller {
 			$updated['review_audience'] = $audience;
 		}
 
+		// Update whether reviews leave strengths as notes on their blocks.
+		if ( $request->has_param( 'strength_notes' ) ) {
+			$value          = $request->get_param( 'strength_notes' );
+			$strength_notes = ( is_bool( $value ) || is_int( $value ) || is_string( $value ) ) && rest_sanitize_boolean( $value );
+
+			// Saved as a string: an empty value reads as unset.
+			$save( Strength_Notes::PREFERENCE, $strength_notes ? '1' : '0' );
+			$updated['strength_notes'] = $strength_notes;
+		}
+
 		// Update whether reviews send the post's images, for the whole site.
 		if ( $request->has_param( 'send_images' ) ) {
 			$value       = $request->get_param( 'send_images' );
@@ -376,6 +387,11 @@ class Settings_Controller extends WP_REST_Controller {
 				'type'              => 'string',
 				'maxLength'         => Personas::MAX_AUDIENCE_LENGTH,
 				'sanitize_callback' => array( Personas::class, 'sanitize_audience' ),
+			),
+			'strength_notes'      => array(
+				'description'       => __( 'Whether reviews leave what is working as notes on their blocks.', 'fresh-eyes' ),
+				'type'              => 'boolean',
+				'sanitize_callback' => 'rest_sanitize_boolean',
 			),
 			'send_images'         => array(
 				'description'       => __( 'Whether reviews send the post\'s images to the AI provider for alt text suggestions. A setting of the site, which requires manage_options.', 'fresh-eyes' ),

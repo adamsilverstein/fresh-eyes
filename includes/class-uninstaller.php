@@ -28,6 +28,8 @@ class Uninstaller {
 		'ai_feedback_feedback_locale',
 		'ai_feedback_default_persona',
 		'ai_feedback_review_audience',
+		// Whether reviews leave strength notes, from #335.
+		Strength_Notes::PREFERENCE,
 		'ai_feedback_version',
 		House_Style::SITE_OPTION,
 		Analytics::OPTION_KEY,
@@ -85,6 +87,7 @@ class Uninstaller {
 		'ai_feedback_feedback_locale',
 		'ai_feedback_default_persona',
 		'ai_feedback_review_audience',
+		Strength_Notes::PREFERENCE,
 		'ai_feedback_reviews',
 		'ai_feedback_refunds',
 	);
@@ -111,6 +114,8 @@ class Uninstaller {
 		Review_History::META_KEY,
 		// The review's open note IDs, kept next to its history, from #309.
 		'_ai_feedback_open_notes',
+		// Set while a post has strength notes, from #335.
+		Strength_Notes::POST_META_KEY,
 	);
 
 	/**
@@ -143,6 +148,9 @@ class Uninstaller {
 		Reply_Cron_Dispatcher::CLAIM_TOKEN_META_KEY,
 		// Which model answered a note, from #323.
 		'ai_answered_by',
+		// What marks a strength note and its review, from #335.
+		Strength_Notes::META_KEY,
+		Strength_Notes::REVIEW_META_KEY,
 	);
 
 	/**

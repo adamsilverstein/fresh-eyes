@@ -366,6 +366,11 @@ class Review_Controller extends WP_REST_Controller {
 							'type'   => 'string',
 							'format' => 'text-field',
 						),
+						'note_id'    => array(
+							'description' => __( 'The note thread the block links, so a strength note never replaces it.', 'fresh-eyes' ),
+							'type'        => 'integer',
+							'minimum'     => 0,
+						),
 						'attributes' => array(
 							'description' => __( 'Attributes formatting fixes depend on: heading level, list type, and an image block\'s alt text, attachment ID and URL.', 'fresh-eyes' ),
 							'type'        => 'object',

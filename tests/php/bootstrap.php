@@ -724,6 +724,13 @@ if ( ! function_exists( 'update_post_meta' ) ) {
 	}
 }
 
+if ( ! function_exists( 'delete_post_meta' ) ) {
+	function delete_post_meta( $post_id, $key ) {
+		unset( $GLOBALS['test_post_meta'][ $post_id ][ $key ] );
+		return true;
+	}
+}
+
 if ( ! function_exists( 'register_post_meta' ) ) {
 	function register_post_meta( $post_type, $key, $args ) {
 		$GLOBALS['test_registered_post_meta'][ $key ] = $args;
@@ -756,6 +763,7 @@ if ( ! function_exists( 'rest_authorization_required_code' ) ) {
 
 require_once $includes_dir . 'class-review-progress.php';
 require_once $includes_dir . 'class-review-history.php';
+require_once $includes_dir . 'class-strength-notes.php';
 require_once $includes_dir . 'class-history-controller.php';
 
 if ( ! function_exists( 'sanitize_textarea_field' ) ) {

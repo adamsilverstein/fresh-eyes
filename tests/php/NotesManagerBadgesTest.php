@@ -31,6 +31,7 @@ class NotesManagerBadgesTest extends TestCase {
 				'feedback_category' => 'tone',
 				'feedback_severity' => 'critical',
 			),
+			9 => array( 'ai_feedback_strength' => '1' ),
 		);
 	}
 
@@ -109,6 +110,16 @@ class NotesManagerBadgesTest extends TestCase {
 				'rendered' => "Feedback.\n\n" . self::BADGES,
 			),
 			$formatted['content']
+		);
+	}
+
+	/**
+	 * A strength note gets a Strength badge and none of the feedback badges.
+	 */
+	public function test_strength_note_gets_strength_badge(): void {
+		$this->assertSame(
+			"The opening example lands.\n\n" . '<span class="ai-feedback-badge ai-feedback-category-strength">Strength</span>',
+			Notes_Manager::add_badges_to_comment_text( 'The opening example lands.', $this->note( 9 ) )
 		);
 	}
 
