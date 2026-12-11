@@ -44,6 +44,8 @@ Each block may carry an `anchor`: a hash of its block name and text content, mat
 
 A synced pattern (`core/block`) is sent as one block holding the text of all of the pattern's blocks, with the post's pattern overrides applied, joined by blank lines. Its text belongs to the pattern and is shared with other posts, so it is reviewed without edits: `Response_Parser` drops any `quick_fix`, `block_action` or `block_change` on it, and a proofreading item on it, which is only a quick fix. Its note is kept on the pattern block in the post. Other blocks' structural edits may still point at it.
 
+The prompt gives a synced pattern its own hint and asks for its spelling or grammar mistakes as `content` feedback that quotes the fix, not as `grammar` items. Its anchor is a hash of the pattern's joined text, so once the pattern is edited, in this post or another, its earlier notes no longer re-link by anchor after a reload.
+
 **Chunked reviews:**
 
 Documents with more blocks than the chunk size (`chunk_size` from `GET /settings`, default 20) are reviewed in several requests, each holding at most `chunk_size` blocks. The editor does this automatically:
