@@ -193,17 +193,17 @@ class House_Style_Dismissals {
 
 		$entry = self::get_entries( $user_id )[ self::key( $kind ) ] ?? null;
 		$count = null === $entry ? 0 : count( $entry['notes'] );
-		if ( $count < self::get_threshold() ) {
+		if ( null === $entry || $count < self::get_threshold() ) {
 			return null;
 		}
 
-		$text = self::proposed_rule( null === $entry ? $kind : $entry['kind'] );
+		$text = self::proposed_rule( $entry['kind'] );
 		if ( '' === $text || House_Style::has_rule( $text, $user_id ) ) {
 			return null;
 		}
 
 		return array(
-			'kind'  => null === $entry ? $kind : $entry['kind'],
+			'kind'  => $entry['kind'],
 			'text'  => $text,
 			'count' => $count,
 		);
