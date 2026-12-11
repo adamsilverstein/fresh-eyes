@@ -278,8 +278,9 @@ class StrengthNotesTest extends TestCase {
 	}
 
 	/**
-	 * A post never given strength notes is not searched for them, and the
-	 * marker goes once the last one is removed.
+	 * A post never given strength notes is not searched for them. The
+	 * marker stays once set, so a concurrent review cannot clear it while
+	 * another adds notes.
 	 */
 	public function test_post_meta_marks_posts_with_strength_notes(): void {
 		$GLOBALS['test_user_meta'] = array();
@@ -293,7 +294,7 @@ class StrengthNotesTest extends TestCase {
 
 		$this->mock_response( array(), array() );
 		$this->review();
-		$this->assertSame( '', get_post_meta( self::POST_ID, Strength_Notes::POST_META_KEY, true ) );
+		$this->assertSame( '1', get_post_meta( self::POST_ID, Strength_Notes::POST_META_KEY, true ) );
 	}
 
 	/**
@@ -318,6 +319,29 @@ class StrengthNotesTest extends TestCase {
 		$this->assertInstanceOf( \WP_Comment::class, get_comment( $note_id ) );
 		// The block still links that thread, so it gets no second one.
 		$this->assertSame( array(), $second['strength_notes'] );
+	}
+
+	/**
+	 * Of several strength notes, only those nobody replied to go.
+	 */
+	public function test_removes_only_unanswered_strength_notes(): void {
+		$this->mock_response( array(), array( 'block-1', 'block-3' ) );
+		$first = $this->strength_notes( $this->review() );
+		wp_insert_comment(
+			array(
+				'comment_post_ID' => self::POST_ID,
+				'comment_type'    => 'note',
+				'comment_parent'  => $first['block-3'],
+				'comment_content' => 'Thanks!',
+			)
+		);
+
+		$this->mock_response( array(), array() );
+		$second = $this->review();
+
+		$this->assertSame( array( $first['block-1'] ), $second['removed_strength_notes'] );
+		$this->assertNull( get_comment( $first['block-1'] ) );
+		$this->assertInstanceOf( \WP_Comment::class, get_comment( $first['block-3'] ) );
 	}
 
 	/**

@@ -36,8 +36,9 @@ class Strength_Notes {
 	public const REVIEW_META_KEY = 'ai_feedback_strength_review';
 
 	/**
-	 * Post meta set while a post has strength notes, so reviews of other
-	 * posts skip looking for them.
+	 * Post meta set once a post has had strength notes, so reviews of other
+	 * posts skip looking for them. It is never cleared: a concurrent review
+	 * could add notes just after another found none left.
 	 *
 	 * @var string
 	 */
@@ -121,23 +122,23 @@ class Strength_Notes {
 			)
 		);
 
-		$removed = array();
-		$kept    = 0;
+		$candidates = array();
 		foreach ( $notes as $note ) {
 			$note_id = (int) $note->comment_ID;
 			if ( (int) $note->comment_post_ID !== $post_id || ! self::is_strength_note( $note_id ) ) {
 				continue;
 			}
-			$is_current = '' !== $review_id && get_comment_meta( $note_id, self::REVIEW_META_KEY, true ) === $review_id;
-			if ( ! $is_current && ! $this->has_replies( $post_id, $note_id ) && wp_delete_comment( $note_id, true ) ) {
-				$removed[] = $note_id;
-				continue;
+			if ( '' === $review_id || get_comment_meta( $note_id, self::REVIEW_META_KEY, true ) !== $review_id ) {
+				$candidates[] = $note_id;
 			}
-			++$kept;
 		}
 
-		if ( 0 === $kept ) {
-			delete_post_meta( $post_id, self::POST_META_KEY );
+		$answered = $this->get_answered( $post_id, $candidates );
+		$removed  = array();
+		foreach ( $candidates as $note_id ) {
+			if ( ! isset( $answered[ $note_id ] ) && wp_delete_comment( $note_id, true ) ) {
+				$removed[] = $note_id;
+			}
 		}
 
 		return $removed;
@@ -262,23 +263,31 @@ class Strength_Notes {
 	}
 
 	/**
-	 * Whether a note has replies.
+	 * The notes, of those given, that someone replied to.
 	 *
-	 * @param  int $post_id Post ID.
-	 * @param  int $note_id Note ID.
-	 * @return bool
+	 * @param  int   $post_id  Post ID.
+	 * @param  int[] $note_ids Note IDs.
+	 * @return array<int, true> Note IDs as keys.
 	 */
-	private function has_replies( int $post_id, int $note_id ): bool {
+	private function get_answered( int $post_id, array $note_ids ): array {
+		if ( array() === $note_ids ) {
+			return array();
+		}
+
 		$replies = get_comments(
 			array(
-				'post_id' => $post_id,
-				'type'    => 'note',
-				'status'  => 'any',
-				'parent'  => $note_id,
-				'number'  => 1,
+				'post_id'    => $post_id,
+				'type'       => 'note',
+				'status'     => 'any',
+				'parent__in' => $note_ids,
 			)
 		);
 
-		return array() !== $replies;
+		$answered = array();
+		foreach ( $replies as $reply ) {
+			$answered[ (int) $reply->comment_parent ] = true;
+		}
+
+		return $answered;
 	}
 }

@@ -88,6 +88,9 @@ if ( ! function_exists( 'get_comments' ) ) {
 					if ( isset( $args['parent'] ) && (int) $comment->comment_parent !== (int) $args['parent'] ) {
 						return false;
 					}
+					if ( isset( $args['parent__in'] ) && ! in_array( (int) $comment->comment_parent, array_map( 'intval', $args['parent__in'] ), true ) ) {
+						return false;
+					}
 					if ( isset( $args['type'] ) && $comment->comment_type !== $args['type'] ) {
 						return false;
 					}
