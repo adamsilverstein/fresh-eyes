@@ -433,6 +433,14 @@ export async function suggestEdit({
 	}
 
 	if (!updated) {
+		if (reopen !== null) {
+			// REST can't write the final status back, so the decision is lost.
+			// eslint-disable-next-line no-console
+			console.warn(
+				'[AI-Feedback] The block changed after a decided suggestion was reopened; it is now a plain note.',
+				{ noteId, blockId }
+			);
+		}
 		// The stored payload no longer matches the markers it replaced, so
 		// those go too.
 		if (replace && current) {

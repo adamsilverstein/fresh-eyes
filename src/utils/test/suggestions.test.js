@@ -1084,6 +1084,7 @@ describe('suggestReplyEdit', () => {
 		});
 
 		it('turns the note back into a plain note when the block changes after the reopen', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 			mocks.notes = [decidedRoot('rejected')];
 			mocks.saveEntityRecord
 				.mockImplementationOnce(async (kind, name, record) =>
@@ -1109,6 +1110,11 @@ describe('suggestReplyEdit', () => {
 				{ throwOnError: true }
 			);
 			expect(mocks.updateBlockAttributes).not.toHaveBeenCalled();
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining('now a plain note'),
+				{ noteId: 39, blockId: 'block-1' }
+			);
+			warn.mockRestore();
 		});
 	});
 
