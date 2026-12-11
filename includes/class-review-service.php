@@ -322,7 +322,7 @@ class Review_Service {
 			$removed_strengths = $strength_notes->remove_previous( $post_id, $review_id );
 			$strength_result   = array(
 				'strength_notes'         => Strength_Notes::is_enabled() && is_array( $strengths ) && is_array( $blocks ) && is_array( $feedback_items )
-					? $strength_notes->create( $strengths, $post_id, $blocks, $feedback_items, $review_data, $removed_strengths )
+					? $strength_notes->create( $strengths, $post_id, $blocks, $feedback_items, $review_data )
 					: array(),
 				'removed_strength_notes' => $removed_strengths,
 			);

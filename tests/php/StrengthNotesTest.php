@@ -216,9 +216,29 @@ class StrengthNotesTest extends TestCase {
 	public function test_skips_blocks_with_a_thread(): void {
 		$this->mock_response( array( $this->item( 'block-2' ) ), array( 'block-1', 'block-2', 'block-3' ) );
 
-		$review = $this->review( array( 'blocks' => $this->blocks( array( 'block-3' => 99 ) ) ) );
+		$thread = wp_insert_comment(
+			array(
+				'comment_post_ID' => self::POST_ID,
+				'comment_type'    => 'note',
+				'comment_content' => 'An editor note.',
+			)
+		);
+		$this->assertIsInt( $thread );
+
+		$review = $this->review( array( 'blocks' => $this->blocks( array( 'block-3' => $thread ) ) ) );
 
 		$this->assertSame( array( 'block-1' ), array_keys( $this->strength_notes( $review ) ) );
+	}
+
+	/**
+	 * A link to a note that no longer exists does not block a strength note.
+	 */
+	public function test_ignores_links_to_missing_notes(): void {
+		$this->mock_response( array(), array( 'block-3' ) );
+
+		$review = $this->review( array( 'blocks' => $this->blocks( array( 'block-3' => 99999 ) ) ) );
+
+		$this->assertSame( array( 'block-3' ), array_keys( $this->strength_notes( $review ) ) );
 	}
 
 	/**
@@ -357,6 +377,39 @@ class StrengthNotesTest extends TestCase {
 		$this->assertSame( array(), $second['removed_strength_notes'] );
 		$this->assertInstanceOf( \WP_Comment::class, get_comment( $this->strength_notes( $first )['block-1'] ) );
 		$this->assertSame( array( 'block-3' ), array_keys( $this->strength_notes( $second ) ) );
+	}
+
+	/**
+	 * A later chunk, sent with links an earlier chunk's removal made stale,
+	 * still replaces the strength note on its block.
+	 */
+	public function test_later_chunk_replaces_strength_note_an_earlier_chunk_removed(): void {
+		$this->mock_response( array(), array( 'block-3' ) );
+		$old       = $this->strength_notes( $this->review() );
+		$old_links = $this->blocks( array( 'block-3' => $old['block-3'] ) );
+
+		// Part 0 covers the first two blocks and removes the old note.
+		$this->mock_response( array(), array() );
+		$part_0 = $this->review(
+			array(
+				'review_id' => 'chunked',
+				'blocks'    => array_slice( $old_links, 0, 2 ),
+			)
+		);
+		$this->assertSame( array( $old['block-3'] ), $part_0['removed_strength_notes'] );
+
+		// Part 1 was built before part 0 ran, so it still links the old note.
+		$this->mock_response( array(), array( 'block-3' ) );
+		$part_1 = $this->review(
+			array(
+				'review_id' => 'chunked',
+				'blocks'    => array_slice( $old_links, 2 ),
+			)
+		);
+
+		$new = $this->strength_notes( $part_1 );
+		$this->assertSame( array( 'block-3' ), array_keys( $new ) );
+		$this->assertNotSame( $old['block-3'], $new['block-3'] );
 	}
 
 	/**

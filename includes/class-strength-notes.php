@@ -151,24 +151,24 @@ class Strength_Notes {
 	 * A block that already has a note thread, or gets feedback in this
 	 * review, is skipped: a block links one thread, and praise should not
 	 * replace or sit inside a thread about something to fix. The strength
-	 * still shows in the sidebar.
+	 * still shows in the sidebar. A link to a note that no longer exists,
+	 * such as one an earlier chunk of this review removed, does not count.
 	 *
 	 * @param  array<mixed>         $strengths      Parsed strengths.
 	 * @param  int                  $post_id        Post ID.
 	 * @param  array<mixed>         $blocks         Blocks sent for review.
 	 * @param  array<mixed>         $feedback_items Feedback items of this review.
 	 * @param  array<string, mixed> $review_data    Review ID, model, timestamp and persona.
-	 * @param  int[]                $removed        Strength notes just removed, whose links no longer count.
 	 * @return array<string, int> Map of block client ID to strength note ID.
 	 */
-	public function create( array $strengths, int $post_id, array $blocks, array $feedback_items, array $review_data, array $removed = array() ): array {
+	public function create( array $strengths, int $post_id, array $blocks, array $feedback_items, array $review_data ): array {
 		$busy = self::get_feedback_block_ids( $feedback_items );
 		foreach ( $blocks as $block ) {
 			if ( ! is_array( $block ) || ! is_string( $block['clientId'] ?? null ) ) {
 				continue;
 			}
 			$linked = $block['note_id'] ?? null;
-			if ( is_numeric( $linked ) && (int) $linked > 0 && ! in_array( (int) $linked, $removed, true ) ) {
+			if ( is_numeric( $linked ) && (int) $linked > 0 && null !== get_comment( (int) $linked ) ) {
 				$busy[ $block['clientId'] ] = true;
 			}
 		}
