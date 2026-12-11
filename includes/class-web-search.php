@@ -46,12 +46,29 @@ class Web_Search {
 	private const MAX_TITLE_LENGTH = 200;
 
 	/**
+	 * Words that may sit between a verb and what it asks for, as in "add some good sources".
+	 */
+	private const RESEARCH_FILLER = '(?:(?:a|an|some|the|more|any|good|reliable|credible|real|its|their|a\\s+few)\\s+)*';
+
+	/**
 	 * Phrases that ask for research, sources or a fact check.
 	 *
-	 * A search is billed, so a word like "link" or "reference" alone, as in
-	 * "remove this link", doesn't count: it needs a verb asking for one.
+	 * A search is billed, so a word like "link", "data" or "reference" alone,
+	 * as in "remove this link" or "rewrite this with more data", doesn't
+	 * count: it needs a verb that asks for one.
 	 */
-	private const RESEARCH_PATTERN = '/\b(?:research\w*|cite[sd]?|citing|fact[- ]?check\w*|look\s+(?:\w+\s+)?up|back\s+(?:\w+\s+)?up\s+with|(?:sources?|evidence|citations?)\s+for|(?:find|add|give|include|provide|need|want|link\s+to|with)\s+(?:(?:a|an|some|the|more|any|good|reliable|credible|real|its|their|a\s+few)\s+)*(?:sources?|references?|citations?|links?|evidence|studies|study|data))\b/i';
+	private const RESEARCH_PATTERN = '/\\b(?:'
+		// Verbs that ask for research on their own.
+		. 'research\\w*|cite[sd]?|citing|fact[- ]?check\\w*|look\\s+(?:\\w+\\s+)?up(?![\\w-])|back\\s+(?:\\w+\\s+)?up\\s+with'
+		// "sources for this", "evidence for the claim".
+		. '|(?:sources?|evidence|citations?)\\s+for'
+		// "add sources", "need some evidence", "link to a study".
+		. '|(?:find|add|give|include|provide|need|want|link\\s+to)\\s+' . self::RESEARCH_FILLER . '(?:sources?|references?|citations?|evidence|stud(?:y|ies))'
+		// "find links", "with sources": not "add a link to the homepage".
+		. '|(?:find|give|provide|with)\\s+' . self::RESEARCH_FILLER . '(?:sources?|references?|citations?|links?)'
+		// "find data on": not "rewrite this with more data".
+		. '|(?:find|provide)\\s+' . self::RESEARCH_FILLER . 'data'
+		. ')\\b/i';
 
 	/**
 	 * Whether a request asks for research, sources or links.
