@@ -511,7 +511,9 @@ class Reply_Service {
 		if ( ! empty( $context['web_search'] ) ) {
 			$searched = $this->call_ai_with_search( $prompt, $system_instruction, $model );
 			if ( is_wp_error( $searched ) && Web_Search::ERROR_UNSUPPORTED === $searched->get_error_code() ) {
-				// The model can't search, so the answer declines instead.
+				// The model can't search, so the answer declines instead. The
+				// failed attempt changed its builder, so this builds and pins a
+				// fresh request, setting up Model_Pin a second time.
 				Logger::debug( 'Reply_Service: model cannot search the web, answering without it.' );
 				$context['web_search'] = false;
 				$prompt                = $this->prompt_builder->build_reply_prompt( $context );
@@ -521,6 +523,10 @@ class Reply_Service {
 			} else {
 				$ai_text = $searched['text'];
 				$found   = $searched['sources'];
+				if ( array() === $found ) {
+					// Any link the answer adds is removed, so say why.
+					Logger::debug( 'Reply_Service: web search returned no readable sources.' );
+				}
 			}
 		} else {
 			$ai_text = $this->call_ai( $prompt, $system_instruction, $model );
