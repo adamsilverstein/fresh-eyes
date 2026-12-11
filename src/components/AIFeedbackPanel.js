@@ -65,6 +65,7 @@ export default function AIFeedbackPanel() {
 		// Settings are loaded by the getSettings resolver, so select them to
 		// trigger the fetch of available models and locales.
 		select(STORE_NAME).getSettings();
+		const { getBlocks: getEditorBlocks } = select(blockEditorStore);
 
 		return {
 			error: select(STORE_NAME).getError(),
@@ -74,11 +75,8 @@ export default function AIFeedbackPanel() {
 			postStatus: select(editorStore).getEditedPostAttribute('status'),
 			// Read here so the panel updates when a synced pattern's blocks
 			// load: the post's blocks don't change then.
-			hasContent: hasTextContent(
-				select(blockEditorStore).getBlocks(),
-				select(blockEditorStore).getBlocks
-			),
-			getBlocks: select(blockEditorStore).getBlocks,
+			hasContent: hasTextContent(getEditorBlocks(), getEditorBlocks),
+			getBlocks: getEditorBlocks,
 			isReviewing: select(STORE_NAME).isReviewing(),
 			selectedModel: select(STORE_NAME).getSelectedModel(),
 			focusAreas: select(STORE_NAME).getFocusAreas(),
