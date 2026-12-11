@@ -4,7 +4,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import reducer, { initialState, TYPES } from '../reducer';
 import { getRuleOffer, getUnresolvedNotesCount } from '../selectors';
-import { clearRuleOffer, setNoteResolved } from '../actions';
+import {
+	clearRuleOffer,
+	markRuleOfferSaved,
+	setNoteResolved,
+} from '../actions';
 import { refreshCoreNotes } from '../../utils/refresh-core-notes';
 
 vi.mock('@wordpress/block-editor', () => ({ store: 'core/block-editor' }));
@@ -153,14 +157,47 @@ describe('dismissal rule offer', () => {
 			ruleOffer: offer,
 			kind: '',
 		});
-		expect(getRuleOffer(state)).toBe(offer);
+		expect(getRuleOffer(state)).toEqual({ ...offer, round: 0 });
 
 		state = reducer(state, {
 			type: TYPES.RECEIVE_RULE_OFFER,
 			ruleOffer: null,
 			kind: 'jargon',
 		});
-		expect(getRuleOffer(state)).toBe(offer);
+		expect(getRuleOffer(state)).toEqual({ ...offer, round: 0 });
+	});
+
+	it('keeps the round until the offer is saved, then starts a new one', () => {
+		const receive = (state) =>
+			reducer(state, {
+				type: TYPES.RECEIVE_RULE_OFFER,
+				ruleOffer: { ...offer, count: 4 },
+				kind: '',
+			});
+		let state = receive({
+			...initialState,
+			ruleOffer: { ...offer, round: 0 },
+		});
+		expect(getRuleOffer(state).round).toBe(0);
+
+		state = reducer(state, markRuleOfferSaved());
+		expect(getRuleOffer(state).isSaved).toBe(true);
+
+		state = receive(state);
+		expect(getRuleOffer(state)).toEqual({ ...offer, count: 4, round: 1 });
+	});
+
+	it('keeps a saved offer when a restore of its kind follows', () => {
+		const saved = { ...offer, round: 0, isSaved: true };
+		const state = reducer(
+			{ ...initialState, ruleOffer: saved },
+			{
+				type: TYPES.RECEIVE_RULE_OFFER,
+				ruleOffer: null,
+				kind: offer.kind,
+			}
+		);
+		expect(getRuleOffer(state)).toBe(saved);
 	});
 
 	it('takes the offer back when a restore leaves too few dismissals', () => {

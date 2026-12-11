@@ -37,6 +37,7 @@ const DEFAULT_MAX_LENGTH = 150;
  * @param {string}     [props.help]         Help text under the field.
  * @param {string}     [props.defaultScope] Scope first selected for a user who manages site rules.
  * @param {string}     [props.kind]         Kind of note the rule stops flagging, when offered after repeated dismissals.
+ * @param {() => void} [props.onSaved]      Called after the rule is saved.
  * @param {() => void} [props.onDismiss]    Called after Not now.
  * @return {Element|null} The offer, a saved confirmation, or null once dismissed.
  */
@@ -47,6 +48,7 @@ export default function RememberRule({
 	help,
 	defaultScope = SCOPE_USER,
 	kind,
+	onSaved,
 	onDismiss,
 }) {
 	const { rules } = useHouseStyle();
@@ -91,6 +93,7 @@ export default function RememberRule({
 				setSavedText(state?.rule?.text || null);
 				setStatus('saved');
 				speak(__('Saved to house style.', 'fresh-eyes'));
+				onSaved?.();
 			})
 			.catch((requestError) =>
 				setError(

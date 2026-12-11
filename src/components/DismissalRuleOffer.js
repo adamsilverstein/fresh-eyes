@@ -16,7 +16,7 @@ import RememberRule from './RememberRule';
  */
 export default function DismissalRuleOffer() {
 	const offer = useSelect((select) => select(STORE_NAME).getRuleOffer(), []);
-	const { clearRuleOffer } = useDispatch(STORE_NAME);
+	const { clearRuleOffer, markRuleOfferSaved } = useDispatch(STORE_NAME);
 
 	const kind = offer?.kind;
 
@@ -54,8 +54,8 @@ export default function DismissalRuleOffer() {
 				)}
 			</p>
 			<RememberRule
-				// A new offer starts with its own text.
-				key={kind}
+				// A new offer, or one after a save, starts with its own text.
+				key={`${kind}:${offer.round || 0}`}
 				kind={kind}
 				proposal={{ text: offer.text, status: '' }}
 				label={__('Rule for future reviews', 'fresh-eyes')}
@@ -63,6 +63,7 @@ export default function DismissalRuleOffer() {
 					'Saved as a house style rule. You can edit it first.',
 					'fresh-eyes'
 				)}
+				onSaved={markRuleOfferSaved}
 				onDismiss={clearRuleOffer}
 			/>
 		</Notice>

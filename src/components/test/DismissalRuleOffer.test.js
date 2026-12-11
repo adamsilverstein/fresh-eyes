@@ -41,11 +41,29 @@ const RULES = {
  */
 function renderOffer(offer) {
 	const clearRuleOffer = vi.fn();
+	const markRuleOfferSaved = vi.fn();
 	useSelect.mockImplementation((mapSelect) =>
 		mapSelect(() => ({ getRuleOffer: () => offer }))
 	);
-	useDispatch.mockReturnValue({ clearRuleOffer });
-	return { clearRuleOffer, ...render(<DismissalRuleOffer />) };
+	useDispatch.mockReturnValue({ clearRuleOffer, markRuleOfferSaved });
+	return {
+		clearRuleOffer,
+		markRuleOfferSaved,
+		...render(<DismissalRuleOffer />),
+	};
+}
+
+/**
+ * Show another offer in the store.
+ *
+ * @param {(ui: Element) => void} rerender Render result's rerender.
+ * @param {Object|null}           offer    Offer.
+ */
+function showOffer(rerender, offer) {
+	useSelect.mockImplementation((mapSelect) =>
+		mapSelect(() => ({ getRuleOffer: () => offer }))
+	);
+	rerender(<DismissalRuleOffer />);
 }
 
 beforeEach(() => {
@@ -97,5 +115,43 @@ describe('DismissalRuleOffer', () => {
 				path: '/ai-feedback/v1/house-style/dismissal-offers/dismiss',
 			})
 		);
+	});
+
+	it('marks the offer saved, and shows a later one afresh', async () => {
+		const user = userEvent.setup();
+		const { markRuleOfferSaved, rerender } = renderOffer({
+			...OFFER,
+			round: 0,
+		});
+		const field = screen.getByLabelText('Rule for future reviews');
+		await user.clear(field);
+		await user.type(field, "Don't flag passive voice in quotes.");
+
+		await user.click(screen.getByRole('button', { name: 'Remember' }));
+
+		expect(markRuleOfferSaved).toHaveBeenCalled();
+		expect(await screen.findByText(/^Saved to house style/)).toBeVisible();
+
+		// Same kind again after more dismissals, in the next round.
+		showOffer(rerender, { ...OFFER, round: 1, isSaved: false });
+
+		expect(screen.getByRole('button', { name: 'Remember' })).toBeVisible();
+		expect(screen.getByLabelText('Rule for future reviews')).toHaveValue(
+			"Don't flag passive voice."
+		);
+	});
+
+	it('keeps the offer when saving fails', async () => {
+		const user = userEvent.setup();
+		apiFetch.mockImplementation(({ method }) =>
+			method ? Promise.reject(new Error('Nope.')) : Promise.resolve(RULES)
+		);
+		const { markRuleOfferSaved } = renderOffer(OFFER);
+
+		await user.click(screen.getByRole('button', { name: 'Remember' }));
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Nope.');
+		expect(markRuleOfferSaved).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: 'Remember' })).toBeVisible();
 	});
 });

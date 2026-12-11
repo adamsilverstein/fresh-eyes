@@ -69,6 +69,7 @@ export const TYPES = {
 	SET_SUGGESTION_STATUS: 'SET_SUGGESTION_STATUS',
 	RECEIVE_RULE_OFFER: 'RECEIVE_RULE_OFFER',
 	CLEAR_RULE_OFFER: 'CLEAR_RULE_OFFER',
+	MARK_RULE_OFFER_SAVED: 'MARK_RULE_OFFER_SAVED',
 };
 
 /**
@@ -442,22 +443,35 @@ export default function reducer(state = initialState, action) {
 				},
 			};
 
-		case TYPES.RECEIVE_RULE_OFFER:
+		case TYPES.RECEIVE_RULE_OFFER: {
+			const previous = state.ruleOffer;
 			if (action.ruleOffer) {
-				return { ...state, ruleOffer: action.ruleOffer };
+				// An offer after a saved one is shown afresh, not as saved.
+				// Otherwise the round stays, keeping the author's edits.
+				const round =
+					(previous?.round || 0) + (previous?.isSaved ? 1 : 0);
+				return { ...state, ruleOffer: { ...action.ruleOffer, round } };
 			}
-			// A restore that leaves too few dismissals takes its offer back.
+			// A restore that leaves too few dismissals takes its offer back,
+			// unless it was already saved.
 			if (
-				state.ruleOffer &&
+				previous &&
+				!previous.isSaved &&
 				action.kind &&
-				kindKey(action.kind) === kindKey(state.ruleOffer.kind)
+				kindKey(action.kind) === kindKey(previous.kind)
 			) {
 				return { ...state, ruleOffer: null };
 			}
 			return state;
+		}
 
 		case TYPES.CLEAR_RULE_OFFER:
 			return state.ruleOffer ? { ...state, ruleOffer: null } : state;
+
+		case TYPES.MARK_RULE_OFFER_SAVED:
+			return state.ruleOffer
+				? { ...state, ruleOffer: { ...state.ruleOffer, isSaved: true } }
+				: state;
 
 		case TYPES.SET_FIX_APPLIED: {
 			const appliedFixes = { ...state.appliedFixes };

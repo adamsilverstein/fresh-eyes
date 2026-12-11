@@ -532,6 +532,16 @@ export function clearRuleOffer() {
 }
 
 /**
+ * Note that the author saved the offered rule, so a later offer of the
+ * same kind is shown afresh rather than as saved.
+ *
+ * @return {Object} Action object.
+ */
+export function markRuleOfferSaved() {
+	return { type: TYPES.MARK_RULE_OFFER_SAVED };
+}
+
+/**
  * Record whether a note's quick fix has been applied.
  *
  * @param {number}  noteId    Note ID.
