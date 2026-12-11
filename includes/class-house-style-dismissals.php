@@ -58,6 +58,11 @@ class House_Style_Dismissals {
 	public const MAX_PROMPT_KINDS = 10;
 
 	/**
+	 * Most tries at saving dismissals while other requests save them too.
+	 */
+	private const MAX_SAVE_ATTEMPTS = 3;
+
+	/**
 	 * Make a kind single-line plain text, like a house style rule.
 	 *
 	 * @param  mixed $kind Kind.
@@ -94,20 +99,24 @@ class House_Style_Dismissals {
 			return null;
 		}
 
-		$entries = self::get_entries( $user_id );
-		$key     = self::key( $kind );
-		$notes   = $entries[ $key ]['notes'] ?? array();
-		$notes   = array_values( array_diff( $notes, array( $note_id ) ) );
-		$notes[] = $note_id;
+		$key = self::key( $kind );
+		self::update(
+			$user_id,
+			static function ( array $entries ) use ( $key, $kind, $note_id ): array {
+				$notes   = $entries[ $key ]['notes'] ?? array();
+				$notes   = array_values( array_diff( $notes, array( $note_id ) ) );
+				$notes[] = $note_id;
 
-		// Kept newest last, so the oldest go when a list is full.
-		unset( $entries[ $key ] );
-		$entries[ $key ] = array(
-			'kind'  => $kind,
-			'notes' => array_slice( $notes, -self::MAX_NOTES_PER_KIND ),
-			'time'  => time(),
+				// Kept newest last, so the oldest go when a list is full.
+				unset( $entries[ $key ] );
+				$entries[ $key ] = array(
+					'kind'  => $kind,
+					'notes' => array_slice( $notes, -self::MAX_NOTES_PER_KIND ),
+					'time'  => time(),
+				);
+				return $entries;
+			}
 		);
-		self::save( $user_id, $entries );
 
 		return self::get_offer( $kind, $user_id );
 	}
@@ -126,12 +135,16 @@ class House_Style_Dismissals {
 			return $kind;
 		}
 
-		$entries = self::get_entries( $user_id );
-		$key     = self::key( $kind );
-		if ( isset( $entries[ $key ] ) && in_array( $note_id, $entries[ $key ]['notes'], true ) ) {
-			$entries[ $key ]['notes'] = array_values( array_diff( $entries[ $key ]['notes'], array( $note_id ) ) );
-			self::save( $user_id, $entries );
-		}
+		$key = self::key( $kind );
+		self::update(
+			$user_id,
+			static function ( array $entries ) use ( $key, $note_id ): array {
+				if ( isset( $entries[ $key ] ) ) {
+					$entries[ $key ]['notes'] = array_values( array_diff( $entries[ $key ]['notes'], array( $note_id ) ) );
+				}
+				return $entries;
+			}
+		);
 
 		return $kind;
 	}
@@ -149,12 +162,16 @@ class House_Style_Dismissals {
 			return;
 		}
 
-		$entries = self::get_entries( $user_id );
-		$key     = self::key( $kind );
-		if ( isset( $entries[ $key ] ) ) {
-			$entries[ $key ]['notes'] = array();
-			self::save( $user_id, $entries );
-		}
+		$key = self::key( $kind );
+		self::update(
+			$user_id,
+			static function ( array $entries ) use ( $key ): array {
+				if ( isset( $entries[ $key ] ) ) {
+					$entries[ $key ]['notes'] = array();
+				}
+				return $entries;
+			}
+		);
 	}
 
 	/**
@@ -419,15 +436,37 @@ class House_Style_Dismissals {
 	}
 
 	/**
-	 * Save a user's dismissals, dropping the least recent kinds over the cap.
+	 * Change a user's dismissals, dropping the least recent kinds over the cap.
 	 *
-	 * @param int                                                             $user_id User ID.
-	 * @param array<string, array{kind: string, notes: list<int>, time: int}> $entries Entries by comparison key.
+	 * The write only lands if the stored value is still the one read, so two
+	 * dismissals at once (say, from two tabs) can't drop each other's count.
+	 * A lost race reads again and retries.
+	 *
+	 * @param int      $user_id User ID.
+	 * @param callable $change  Takes the entries and returns them changed.
+	 * @phpstan-param callable(array<string, array{kind: string, notes: list<int>, time: int}>): array<string, array{kind: string, notes: list<int>, time: int}> $change
 	 */
-	private static function save( int $user_id, array $entries ): void {
-		$entries = array_values( array_slice( $entries, -self::MAX_KINDS, null, true ) );
-		// update_user_meta() unslashes, which would drop backslashes from kinds.
-		update_user_meta( $user_id, self::user_meta_key(), wp_slash( $entries ) );
+	private static function update( int $user_id, callable $change ): void {
+		$meta_key = self::user_meta_key();
+		for ( $attempt = 0; $attempt < self::MAX_SAVE_ATTEMPTS; $attempt++ ) {
+			$stored  = get_user_meta( $user_id, $meta_key, true );
+			$entries = array_values( array_slice( $change( self::normalize( $stored ) ), -self::MAX_KINDS, null, true ) );
+			if ( $entries === $stored ) {
+				return;
+			}
+
+			// update_user_meta() and add_user_meta() unslash, which would drop
+			// backslashes from kinds. The previous value is compared as stored.
+			$saved = metadata_exists( 'user', $user_id, $meta_key )
+				? update_user_meta( $user_id, $meta_key, wp_slash( $entries ), $stored )
+				: false !== add_user_meta( $user_id, $meta_key, wp_slash( $entries ), true );
+			if ( $saved ) {
+				return;
+			}
+
+			// Someone else saved first. Read their value, not a cached one.
+			wp_cache_delete( $user_id, 'user_meta' );
+		}
 	}
 
 	/**

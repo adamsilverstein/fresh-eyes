@@ -440,6 +440,7 @@ class UninstallerTest extends TestCase {
 		'class-house-style.php update_user_meta',
 		// Per-site dismissal counts: House_Style_Dismissals::user_meta_key(), matched by its pattern.
 		'class-house-style-dismissals.php update_user_meta',
+		'class-house-style-dismissals.php add_user_meta',
 		// Core's capabilities and user_level keys, emptied on the Fresh Eyes user.
 		'class-fresh-eyes-user.php update_user_meta',
 		// The uninstaller rewriting core's persisted_preferences without the plugin's scope.

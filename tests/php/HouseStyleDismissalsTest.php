@@ -115,6 +115,23 @@ class HouseStyleDismissalsTest extends TestCase {
 	}
 
 	/**
+	 * A dismissal saved by another request in the meantime is kept.
+	 */
+	public function test_concurrent_dismissal_kept(): void {
+		$this->give_kind( 'passive voice', 11, 12, 13 );
+		House_Style_Dismissals::record( 11 );
+
+		// Another tab dismisses note 12 between this request's read and write.
+		$GLOBALS['test_user_meta_race'] = static function (): void {
+			House_Style_Dismissals::record( 12 );
+		};
+		$offer = House_Style_Dismissals::record( 13 );
+
+		$this->assertArrayNotHasKey( 'test_user_meta_race', $GLOBALS );
+		$this->assertSame( 3, $offer['count'] ?? null );
+	}
+
+	/**
 	 * Notes without a kind and other kinds are not counted together.
 	 */
 	public function test_kinds_counted_apart(): void {

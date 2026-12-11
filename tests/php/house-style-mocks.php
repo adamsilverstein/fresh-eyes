@@ -20,6 +20,22 @@ if ( ! function_exists( 'delete_user_meta' ) ) {
 	}
 }
 
+if ( ! function_exists( 'add_user_meta' ) ) {
+	function add_user_meta( $user_id, $key, $value, $unique = false ) {
+		if ( $unique && isset( $GLOBALS['test_user_meta'][ $user_id ][ $key ] ) ) {
+			return false;
+		}
+		$GLOBALS['test_user_meta'][ $user_id ][ $key ] = wp_unslash( $value );
+		return 1;
+	}
+}
+
+if ( ! function_exists( 'metadata_exists' ) ) {
+	function metadata_exists( $meta_type, $object_id, $meta_key ) {
+		return 'user' === $meta_type && isset( $GLOBALS['test_user_meta'][ $object_id ][ $meta_key ] );
+	}
+}
+
 if ( ! function_exists( 'get_current_blog_id' ) ) {
 	function get_current_blog_id() {
 		return $GLOBALS['test_blog_id'] ?? 1;
