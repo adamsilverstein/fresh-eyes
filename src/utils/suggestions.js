@@ -565,6 +565,11 @@ export async function suggestReplyEdit(
 	) {
 		return false;
 	}
+	// A decided payload not yet put back would make this thread's last
+	// edit look decided.
+	if (!(await retryRestore(threadId))) {
+		return false;
+	}
 	const root = await loadNote(threadId);
 	const clientId = resolveBlockClientId(blockId, threadId);
 	if (!clientId || !root) {
@@ -1199,26 +1204,97 @@ export async function supersedeSuggestions(
 }
 
 /**
+ * Waits between attempts to put a decided payload back.
+ */
+const RESTORE_RETRY_DELAYS = [500, 2000];
+
+/**
+ * Decided payloads that could not be put back yet, with the last error, by
+ * note ID.
+ *
+ * Until one is, its note pairs the new reply's edit with the old decision,
+ * which would label that edit as accepted or rejected.
+ */
+const pendingRestores = new Map();
+
+let isListeningForOnline = false;
+
+/**
  * Puts a decided suggestion's payload back after a new one could not be
  * suggested over it.
  *
+ * Retries a few times, then keeps the payload to try again once the browser
+ * is back online, or before the thread's next reply edit.
+ *
  * @param {number} noteId  Note ID.
  * @param {string} payload The decided suggestion's `_wp_suggestion`.
- * @return {Promise<void>}
+ * @return {Promise<boolean>} Whether the payload was put back.
  */
 async function restorePayload(noteId, payload) {
-	try {
-		await saveNoteMeta(noteId, { _wp_suggestion: payload });
-	} catch (error) {
-		// The note keeps its decision with the new payload, which only
-		// changes what Gutenberg's sidebar says was decided.
-		// eslint-disable-next-line no-console
-		console.warn(
-			'[AI-Feedback] Could not restore a decided suggestion:',
-			noteId,
-			error
-		);
+	pendingRestores.set(noteId, { payload, error: null });
+	let lastError;
+	for (let attempt = 0; attempt <= RESTORE_RETRY_DELAYS.length; attempt++) {
+		if (attempt > 0) {
+			await new Promise((resolve) =>
+				setTimeout(resolve, RESTORE_RETRY_DELAYS[attempt - 1])
+			);
+		}
+		if (await retryRestore(noteId)) {
+			return true;
+		}
+		lastError = pendingRestores.get(noteId)?.error;
 	}
+
+	listenForOnline();
+	// eslint-disable-next-line no-console
+	console.warn(
+		'[AI-Feedback] Could not restore a decided suggestion; will retry once back online.',
+		{
+			noteId,
+			decidedStatus: getLoadedSuggestionStatus(noteId),
+			error: lastError,
+		}
+	);
+	return false;
+}
+
+/**
+ * Tries once to put back a note's queued decided payload.
+ *
+ * @param {number} noteId Note ID.
+ * @return {Promise<boolean>} Whether nothing is left to put back.
+ */
+async function retryRestore(noteId) {
+	if (!pendingRestores.has(noteId)) {
+		return true;
+	}
+	const entry = pendingRestores.get(noteId);
+	try {
+		await saveNoteMeta(noteId, { _wp_suggestion: entry.payload });
+	} catch (error) {
+		entry.error = error;
+		return false;
+	}
+	// A newer restore may have queued meanwhile.
+	if (pendingRestores.get(noteId) === entry) {
+		pendingRestores.delete(noteId);
+	}
+	return true;
+}
+
+/**
+ * Retries every queued restore when the browser comes back online.
+ */
+function listenForOnline() {
+	if (isListeningForOnline || typeof window === 'undefined') {
+		return;
+	}
+	isListeningForOnline = true;
+	window.addEventListener('online', async () => {
+		for (const noteId of [...pendingRestores.keys()]) {
+			await retryRestore(noteId);
+		}
+	});
 }
 
 /**
