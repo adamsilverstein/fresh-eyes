@@ -366,7 +366,7 @@ function withoutOwnMarkers(content, id) {
  * @param {Object}      options.edit          Quick fix or reply edit.
  * @param {number|null} [options.editOwnerId] AI reply whose edit this is, when another note holds it.
  * @param {boolean}     [options.replace]     Whether to replace the note's pending suggestion.
- * @param {string|null} [options.reopen]      The decided suggestion's payload, to reopen the note over it.
+ * @param {string|null} [options.reopen]      The decided suggestion's payload, to reopen the note over it. Never empty: a note without a payload has no decision.
  * @return {Promise<boolean>} Whether the suggestion was added.
  */
 export async function suggestEdit({
@@ -602,6 +602,7 @@ export async function suggestReplyEdit(
 				edit: reply.edit,
 				editOwnerId: reply.id,
 				replace: status === 'pending',
+				// A decided status implies a stored payload, see getRecordStatus().
 				reopen: isDecided ? root.meta._wp_suggestion : null,
 			}))
 		) {
