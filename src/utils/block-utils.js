@@ -398,16 +398,19 @@ function someHaveText(blocks, getBlocks) {
 		}
 		if (!hasTextCache.has(block)) {
 			const text = extractTextContent(getBlockOwnHTML(block));
-			const hasText =
+			const inner = block.innerBlocks ?? [];
+			// A block with no text of its own that holds a pattern stays the
+			// same object when the pattern's blocks change, so only its lack
+			// of own text is kept, as null, and its inner blocks are read
+			// again each time.
+			hasTextCache.set(
+				block,
 				text.trim().length > 0 ||
-				someHaveText(block.innerBlocks ?? [], getBlocks);
-			// Nor is a block holding a pattern whose text may yet load.
-			if (!hasText && hasPattern(block.innerBlocks ?? [])) {
-				return false;
-			}
-			hasTextCache.set(block, hasText);
+					(hasPattern(inner) ? null : someHaveText(inner, getBlocks))
+			);
 		}
-		return hasTextCache.get(block);
+		const hasText = hasTextCache.get(block);
+		return hasText ?? someHaveText(block.innerBlocks ?? [], getBlocks);
 	});
 }
 

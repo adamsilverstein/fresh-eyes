@@ -717,4 +717,28 @@ describe('synced patterns', () => {
 		expect(getBlocks()[0]).toBe(group);
 		expect(hasTextContent(getBlocks(), getBlocks)).toBe(true);
 	});
+
+	it('finds no text in a group once its pattern’s text is removed', () => {
+		const registry = loadEditor(
+			parse(
+				'<!-- wp:group --><div class="wp-block-group"><!-- wp:block {"ref":12} /--></div><!-- /wp:group -->'
+			)
+		);
+		const { getBlocks } = registry.select(blockEditorStore);
+		const [group] = getBlocks();
+		const { clientId } = group.innerBlocks[0];
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(clientId, true);
+		replaceInnerBlocks(clientId, parse(PATTERN));
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(true);
+
+		replaceInnerBlocks(
+			clientId,
+			parse('<!-- wp:paragraph --><p></p><!-- /wp:paragraph -->')
+		);
+
+		expect(getBlocks()[0]).toBe(group);
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(false);
+	});
 });
