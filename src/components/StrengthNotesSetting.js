@@ -46,7 +46,7 @@ export default function StrengthNotesSetting() {
 				checked={draft}
 				onChange={handleChange}
 				help={__(
-					'Adds a Strength note to blocks that work well. These notes are not feedback: they never count toward progress, and the next review replaces them.',
+					'Adds a Strength note to blocks that work well. These notes are not feedback: they never count toward progress. The next review of the post, by anyone and even with this off, deletes them unless someone replied.',
 					'fresh-eyes'
 				)}
 			/>

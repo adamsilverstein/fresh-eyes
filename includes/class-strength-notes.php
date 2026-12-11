@@ -78,6 +78,7 @@ class Strength_Notes {
 	public static function is_enabled( ?int $user_id = null ): bool {
 		$value = User_Preferences::get( self::PREFERENCE, false, $user_id );
 
+		// Stored meta can be any type, such as an array; only a scalar counts.
 		return ( is_bool( $value ) || is_int( $value ) || is_string( $value ) ) && rest_sanitize_boolean( $value );
 	}
 
