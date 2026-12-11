@@ -260,6 +260,24 @@ class StrengthNotesTest extends TestCase {
 	}
 
 	/**
+	 * When the feedback notes cannot be saved, the earlier strength notes
+	 * stay and none are reported removed.
+	 */
+	public function test_keeps_strength_notes_when_feedback_notes_fail(): void {
+		$this->mock_response( array(), array( 'block-1' ) );
+		$first = $this->strength_notes( $this->review() );
+
+		$this->mock_response( array( $this->item( 'block-2' ) ), array( 'block-3' ) );
+		$GLOBALS['test_comment_insert_fails'] = true;
+		$second                               = $this->review();
+
+		$this->assertArrayHasKey( 'notes_error', $second );
+		$this->assertSame( array(), $second['removed_strength_notes'] );
+		$this->assertSame( array(), $second['strength_notes'] );
+		$this->assertInstanceOf( \WP_Comment::class, get_comment( $first['block-1'] ) );
+	}
+
+	/**
 	 * A post never given strength notes is not searched for them, and the
 	 * marker goes once the last one is removed.
 	 */

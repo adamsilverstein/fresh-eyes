@@ -301,10 +301,6 @@ class Review_Service {
 			$review_data['answered_by'] = $answered_by['answered_by'];
 		}
 
-		// Strength notes from earlier reviews go first, so new ones replace them.
-		$strength_notes    = new Strength_Notes();
-		$removed_strengths = $strength_notes->remove_previous( $post_id, $review_id );
-
 		// Create WordPress Notes from feedback.
 		// For continuation reviews, append to existing threads where possible.
 		$note_result = $this->create_notes_with_threading(
@@ -314,12 +310,23 @@ class Review_Service {
 			$is_continuation
 		);
 
+		// New strength notes replace earlier ones, unless the feedback notes
+		// could not be saved: then the earlier ones stay. A review with no
+		// feedback is not a failure.
 		$strength_result = array(
-			'strength_notes'         => Strength_Notes::is_enabled() && is_array( $strengths ) && is_array( $blocks ) && is_array( $feedback_items )
-				? $strength_notes->create( $strengths, $post_id, $blocks, $feedback_items, $review_data, $removed_strengths )
-				: array(),
-			'removed_strength_notes' => $removed_strengths,
+			'strength_notes'         => array(),
+			'removed_strength_notes' => array(),
 		);
+		if ( ! is_wp_error( $note_result ) || 'no_feedback' === $note_result->get_error_code() ) {
+			$strength_notes    = new Strength_Notes();
+			$removed_strengths = $strength_notes->remove_previous( $post_id, $review_id );
+			$strength_result   = array(
+				'strength_notes'         => Strength_Notes::is_enabled() && is_array( $strengths ) && is_array( $blocks ) && is_array( $feedback_items )
+					? $strength_notes->create( $strengths, $post_id, $blocks, $feedback_items, $review_data, $removed_strengths )
+					: array(),
+				'removed_strength_notes' => $removed_strengths,
+			);
+		}
 
 		// Check if note creation failed.
 		if ( is_wp_error( $note_result ) ) {

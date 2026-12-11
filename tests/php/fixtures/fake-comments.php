@@ -37,11 +37,16 @@ function ai_feedback_test_reset_comments(): void {
 	$GLOBALS['test_inserted_args'] = array();
 	$GLOBALS['test_next_comment']  = 1;
 	$GLOBALS['test_current_user']  = null;
+
+	$GLOBALS['test_comment_insert_fails'] = false;
 }
 ai_feedback_test_reset_comments();
 
 if ( ! function_exists( 'wp_insert_comment' ) ) {
 	function wp_insert_comment( $raw ) {
+		if ( ! empty( $GLOBALS['test_comment_insert_fails'] ) ) {
+			return false;
+		}
 		// Like core, which unslashes the comment fields, and stores each meta
 		// value through add_comment_meta(), which unslashes it again.
 		$data    = wp_unslash( array_diff_key( $raw, array( 'comment_meta' => true ) ) );
