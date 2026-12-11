@@ -87,4 +87,42 @@ describe('StrengthNotesSetting', () => {
 			expect(screen.getByLabelText(LABEL)).not.toBeChecked()
 		);
 	});
+
+	it('keeps the latest choice when an earlier save fails', async () => {
+		const user = userEvent.setup();
+		setupMocks();
+		let rejectFirst;
+		let resolveLast;
+		mockUpdateSettings
+			.mockImplementationOnce(
+				() =>
+					new Promise((resolve, reject) => {
+						rejectFirst = reject;
+					})
+			)
+			.mockImplementationOnce(() => Promise.resolve())
+			.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						resolveLast = resolve;
+					})
+			);
+		render(<StrengthNotesSetting />);
+		const checkbox = screen.getByLabelText(LABEL);
+
+		// Check, uncheck and check again before the first save fails.
+		await user.click(checkbox);
+		await user.click(checkbox);
+		await user.click(checkbox);
+		rejectFirst(new Error('Forbidden'));
+		await waitFor(() =>
+			expect(mockUpdateSettings).toHaveBeenCalledTimes(3)
+		);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(screen.getByLabelText(LABEL)).toBeChecked();
+
+		resolveLast({});
+		await waitFor(() => expect(screen.getByLabelText(LABEL)).toBeChecked());
+	});
 });

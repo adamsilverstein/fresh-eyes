@@ -3,7 +3,7 @@
  */
 import { CheckboxControl } from '@wordpress/components';
 import { useSelect, useDispatch } from '@wordpress/data';
-import { useEffect, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { STORE_NAME } from '../store';
 
@@ -21,17 +21,36 @@ export default function StrengthNotesSetting() {
 
 	const { updateSettings } = useDispatch(STORE_NAME);
 	const [draft, setDraft] = useState(strengthNotes);
+	// Saves can overlap; only the latest one may settle the checkbox.
+	const latestRequest = useRef(0);
+	const settledRequest = useRef(0);
+	const saved = useRef(strengthNotes);
+	saved.current = strengthNotes;
 
 	useEffect(() => {
-		setDraft(strengthNotes);
+		if (settledRequest.current === latestRequest.current) {
+			setDraft(strengthNotes);
+		}
 	}, [strengthNotes]);
 
 	const handleChange = (checked) => {
+		const request = ++latestRequest.current;
 		setDraft(checked);
 		// Go back to the saved value if saving fails; the store surfaces
 		// the error notice.
-		Promise.resolve(updateSettings({ strength_notes: checked })).catch(() =>
-			setDraft(strengthNotes)
+		Promise.resolve(updateSettings({ strength_notes: checked })).then(
+			() => {
+				if (request === latestRequest.current) {
+					settledRequest.current = request;
+					setDraft(checked);
+				}
+			},
+			() => {
+				if (request === latestRequest.current) {
+					settledRequest.current = request;
+					setDraft(saved.current);
+				}
+			}
 		);
 	};
 
