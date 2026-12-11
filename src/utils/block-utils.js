@@ -235,7 +235,8 @@ function getPatternTexts(
 	if (seen.has(ref)) {
 		return [];
 	}
-	const inside = new Set(seen).add(ref);
+	// A pattern with no ref yet can't hold itself, and isn't one to skip.
+	const inside = typeof ref === 'number' ? new Set(seen).add(ref) : seen;
 	const texts = [];
 	const read = (blocks) => {
 		for (const block of blocks) {

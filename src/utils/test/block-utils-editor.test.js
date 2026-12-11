@@ -790,4 +790,24 @@ describe('synced patterns', () => {
 		expect(firstReads).toBe(2);
 		expect(reads).toBe(3);
 	});
+
+	it('reads a pattern with no ref inside another with no ref', () => {
+		const registry = loadEditor(parse('<!-- wp:block /-->'));
+		const { getBlocks } = registry.select(blockEditorStore);
+		const [outer] = getBlocks();
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(outer.clientId, true);
+		replaceInnerBlocks(outer.clientId, parse('<!-- wp:block /-->'));
+		const nested = getBlocks(outer.clientId)[0];
+		setHasControlledInnerBlocks(nested.clientId, true);
+		replaceInnerBlocks(
+			nested.clientId,
+			parse('<!-- wp:paragraph --><p>Nested.</p><!-- /wp:paragraph -->')
+		);
+
+		expect(extractBlockData(getBlocks(), getBlocks)[0].content).toBe(
+			'Nested.'
+		);
+	});
 });
