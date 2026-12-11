@@ -406,8 +406,8 @@ class Notes_Controller extends WP_REST_Controller {
 	 * @return bool
 	 */
 	private static function is_ai_feedback( int $note_id ): bool {
-		$value = get_comment_meta( $note_id, 'ai_feedback', true );
-		return is_scalar( $value ) && '' !== (string) $value;
+		// Notes_Manager stores the flag as '1'.
+		return '1' === get_comment_meta( $note_id, Notes_Manager::AI_META_KEY, true );
 	}
 
 	/**
