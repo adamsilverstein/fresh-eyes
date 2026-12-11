@@ -432,6 +432,16 @@ class MentionsTest extends TestCase {
 	}
 
 	/**
+	 * A bare domain the post itself holds may be repeated in the answer.
+	 */
+	public function test_bare_domain_from_the_post_stays(): void {
+		$this->assertSame(
+			'Browse wp.org/plugins for more.',
+			Mentions::remove_unsourced_urls( 'Browse wp.org/plugins for more.', '<p>Plugins are at wp.org/plugins.</p>' )
+		);
+	}
+
+	/**
 	 * Words with dots and slashes that are not addresses stay.
 	 *
 	 * @param string $text Text.
@@ -456,6 +466,7 @@ class MentionsTest extends TestCase {
 			'number'         => array( 'Version 1.2/3 at 50 km/h.' ),
 			'domain alone'   => array( 'Visit example.com today.' ),
 			'missing space'  => array( 'That is done.Next/steps follow, as Mr.Smith/Jones said.' ),
+			'inside a slug'  => array( 'Files live in wp-content/uploads.old/x.' ),
 		);
 	}
 }
