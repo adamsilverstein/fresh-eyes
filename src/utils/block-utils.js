@@ -363,6 +363,12 @@ let hasTextCache = new WeakMap();
 let hasTextCacheTypes;
 
 /**
+ * Whether each synced pattern has text, by its blocks' array: see
+ * patternHasText(). Dropped with `hasTextCache`.
+ */
+let patternTextCache = new WeakMap();
+
+/**
  * Check if blocks array contains any text content.
  *
  * @param {Array}                           blocks      Array of blocks from the editor.
@@ -374,6 +380,7 @@ export function hasTextContent(blocks, getBlocks) {
 	const types = getBlockTypes();
 	if (types !== hasTextCacheTypes) {
 		hasTextCache = new WeakMap();
+		patternTextCache = new WeakMap();
 		hasTextCacheTypes = types;
 	}
 	return someHaveText(blocks, getBlocks);
@@ -391,10 +398,8 @@ function someHaveText(blocks, getBlocks) {
 		if (!block.name) {
 			return false;
 		}
-		// Not cached: the pattern block stays the same object when its
-		// pattern's blocks load or change.
 		if (block.name === SYNCED_PATTERN) {
-			return getPatternTexts(block, getBlocks, 1).length > 0;
+			return patternHasText(block, getBlocks);
 		}
 		if (!hasTextCache.has(block)) {
 			const text = extractTextContent(getBlockOwnHTML(block));
@@ -412,6 +417,31 @@ function someHaveText(blocks, getBlocks) {
 		const hasText = hasTextCache.get(block);
 		return hasText ?? someHaveText(block.innerBlocks ?? [], getBlocks);
 	});
+}
+
+/**
+ * Whether a synced pattern has text, kept by its blocks' array.
+ *
+ * The pattern block stays the same object when its pattern's blocks load or
+ * change, but `getBlocks( clientId )` returns a new array then. A result is
+ * kept for the pattern block it was read for, as its overrides may change,
+ * and not when the pattern holds another, whose blocks may change apart.
+ *
+ * @param {Object}                          pattern   Pattern block.
+ * @param {(clientId?: string) => Object[]} getBlocks The block editor's `getBlocks` selector.
+ * @return {boolean} True if the pattern has text.
+ */
+function patternHasText(pattern, getBlocks) {
+	const blocks = getBlocks?.(pattern.clientId);
+	const kept = blocks && patternTextCache.get(blocks);
+	if (kept?.pattern === pattern) {
+		return kept.hasText;
+	}
+	const hasText = getPatternTexts(pattern, getBlocks, 1).length > 0;
+	if (blocks && !hasPattern(blocks)) {
+		patternTextCache.set(blocks, { pattern, hasText });
+	}
+	return hasText;
 }
 
 /**

@@ -741,4 +741,53 @@ describe('synced patterns', () => {
 		expect(getBlocks()[0]).toBe(group);
 		expect(hasTextContent(getBlocks(), getBlocks)).toBe(false);
 	});
+
+	it('reads a pattern again when its overrides change', () => {
+		const MARKUP =
+			'<!-- wp:paragraph {"metadata":{"name":"Intro","bindings":{"__default":{"source":"core/pattern-overrides"}}}} --><p>Default intro.</p><!-- /wp:paragraph -->';
+		const registry = loadEditor(parse('<!-- wp:block {"ref":12} /-->'));
+		const { getBlocks } = registry.select(blockEditorStore);
+		const [pattern] = getBlocks();
+		const {
+			setHasControlledInnerBlocks,
+			replaceInnerBlocks,
+			updateBlockAttributes,
+		} = registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(pattern.clientId, true);
+		replaceInnerBlocks(pattern.clientId, parse(MARKUP));
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(true);
+
+		updateBlockAttributes(pattern.clientId, {
+			content: { Intro: { content: '' } },
+		});
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(false);
+
+		updateBlockAttributes(pattern.clientId, {
+			content: { Intro: { content: 'Post intro.' } },
+		});
+		expect(hasTextContent(getBlocks(), getBlocks)).toBe(true);
+	});
+
+	it('reads the same pattern blocks once while they are unchanged', () => {
+		const registry = loadEditor(parse('<!-- wp:block {"ref":12} /-->'));
+		const { getBlocks } = registry.select(blockEditorStore);
+		const [pattern] = getBlocks();
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(pattern.clientId, true);
+		replaceInnerBlocks(pattern.clientId, parse(PATTERN));
+		let reads = 0;
+		const counting = (clientId) => {
+			reads++;
+			return getBlocks(clientId);
+		};
+
+		expect(hasTextContent(getBlocks(), counting)).toBe(true);
+		const firstReads = reads;
+		expect(hasTextContent(getBlocks(), counting)).toBe(true);
+
+		// Looked up once to find its blocks unchanged, not read again.
+		expect(firstReads).toBe(2);
+		expect(reads).toBe(3);
+	});
 });
