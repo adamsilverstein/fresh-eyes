@@ -93,7 +93,8 @@ class WebSearchTest extends TestCase {
 					'url'   => ' https://example.com/a ',
 					'title' => "Page\n  A",
 				),
-				array( 'url' => 'HTTPS://EXAMPLE.COM/A' ),
+				array( 'url' => 'HTTPS://EXAMPLE.COM/a' ),
+				array( 'url' => 'https://example.com/A' ),
 				array( 'url' => 'ftp://example.com/b' ),
 				array( 'url' => 'https://example.com/"><script>' ),
 				array( 'url' => 'https://example.com/' . str_repeat( 'x', 2048 ) ),
@@ -110,6 +111,10 @@ class WebSearchTest extends TestCase {
 				array(
 					'url'   => 'https://example.com/a',
 					'title' => 'Page A',
+				),
+				array(
+					'url'   => 'https://example.com/A',
+					'title' => '',
 				),
 				array(
 					'url'   => 'http://example.org/c',

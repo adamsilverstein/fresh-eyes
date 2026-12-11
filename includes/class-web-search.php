@@ -245,7 +245,8 @@ class Web_Search {
 			if ( '' === $url || strlen( $url ) > self::MAX_URL_LENGTH || 1 !== preg_match( '#^https?://[^\s"\'<>\[\]\\\\]+$#i', $url ) ) {
 				continue;
 			}
-			$key = strtolower( $url );
+			// Scheme and host ignore case; the path doesn't.
+			$key = (string) preg_replace_callback( '#^https?://[^/?\#]*#i', static fn ( array $origin ): string => strtolower( $origin[0] ), $url );
 			if ( isset( $seen[ $key ] ) ) {
 				continue;
 			}
