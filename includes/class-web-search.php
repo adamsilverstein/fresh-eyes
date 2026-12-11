@@ -60,13 +60,13 @@ class Web_Search {
 	private const RESEARCH_PATTERN = '/\\b(?:'
 		// Verbs that ask for research on their own.
 		. 'research\\w*|cite[sd]?|citing|fact[- ]?check\\w*|look\\s+(?:\\w+\\s+)?up(?![\\w-])|back\\s+(?:\\w+\\s+)?up\\s+with'
-		// "sources for this", "evidence for the claim".
+		// Sources or evidence for something.
 		. '|(?:sources?|evidence|citations?)\\s+for'
-		// "add sources", "need some evidence", "link to a study".
+		// A verb asking for sources, evidence or a study.
 		. '|(?:find|add|give|include|provide|need|want|link\\s+to)\\s+' . self::RESEARCH_FILLER . '(?:sources?|references?|citations?|evidence|stud(?:y|ies))'
-		// "find links", "with sources": not "add a link to the homepage".
+		// Links only when found or given, so adding a link to a page doesn't count.
 		. '|(?:find|give|provide|with)\\s+' . self::RESEARCH_FILLER . '(?:sources?|references?|citations?|links?)'
-		// "find data on": not "rewrite this with more data".
+		// Data only when found, so rewriting with more data doesn't count.
 		. '|(?:find|provide)\\s+' . self::RESEARCH_FILLER . 'data'
 		. ')\\b/i';
 
