@@ -96,7 +96,7 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 == Changelog ==
 
 = 1.2.0 =
-* Strengths can be left as encouraging notes on the blocks they praise, behind a new preference. Each review replaces earlier strength notes that have no replies.
+* Strengths can be left as encouraging notes on the blocks they praise, behind a new preference. Any later review of the post removes earlier strength notes that have no replies, even when the reviewer has the preference off.
 * House style: after you dismiss several notes of the same kind, Fresh Eyes offers to save a rule so it stops suggesting them.
 * Reviews read the text inside synced patterns and give feedback on it without proposing edits, since a pattern's text is shared across posts.
 * `@fresh-eyes` mentions can answer research requests with a web search, when the site turns it on and the model's sources can be checked.
