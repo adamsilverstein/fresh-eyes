@@ -354,12 +354,19 @@ function withoutOwnMarkers(content, id) {
  * leave markers the stored payload no longer describes. Both edits stay
  * available with Preview and Apply.
  *
+ * With `reopen`, the note's suggestion was already accepted or rejected. The
+ * payload is saved on its own first, so if the server drops it or the block
+ * changes meanwhile, the decided payload goes back and the decision stands.
+ * Only then is the note reopened, the way Gutenberg's own Reopen does it:
+ * open again, with its suggestion pending.
+ *
  * @param {Object}      options               Suggestion options.
  * @param {number}      options.noteId        Note that holds the suggestion.
  * @param {string}      options.blockId       Client id of the block to edit.
  * @param {Object}      options.edit          Quick fix or reply edit.
  * @param {number|null} [options.editOwnerId] AI reply whose edit this is, when another note holds it.
  * @param {boolean}     [options.replace]     Whether to replace the note's pending suggestion.
+ * @param {string|null} [options.reopen]      The decided suggestion's payload, to reopen the note over it. Never empty: a note without a payload has no decision.
  * @return {Promise<boolean>} Whether the suggestion was added.
  */
 export async function suggestEdit({
@@ -368,6 +375,7 @@ export async function suggestEdit({
 	edit,
 	editOwnerId = null,
 	replace = false,
+	reopen = null,
 }) {
 	const base = (content) =>
 		replace ? withoutOwnMarkers(content, noteId) : content;
@@ -382,33 +390,57 @@ export async function suggestEdit({
 		return false;
 	}
 
-	const saved = await saveNoteMeta(noteId, {
-		_wp_suggestion: JSON.stringify(
-			buildSuggestionPayload(
-				target.block.name,
-				target.key,
-				edit,
-				editOwnerId
-			)
-		),
-		_wp_suggestion_status: 'pending',
-	});
+	const payload = JSON.stringify(
+		buildSuggestionPayload(target.block.name, target.key, edit, editOwnerId)
+	);
+	const saved = await saveNoteMeta(
+		noteId,
+		reopen === null
+			? { _wp_suggestion: payload, _wp_suggestion_status: 'pending' }
+			: { _wp_suggestion: payload }
+	);
 
-	const current = getBlockContent(blockId);
 	// Gutenberg's sanitize callback stores '' for a payload it rejects.
 	// Markers carry the note's author (the Fresh Eyes user, or 0): Gutenberg
 	// tints and names markers by matching it, and lets a user grow or remove
 	// markers carrying their own id, so the reviewer's id would let their
 	// edits rewrite the AI's suggestion.
-	const updated =
+	const build = (block) =>
 		!!saved?.meta?._wp_suggestion &&
-		current &&
-		buildEditSuggestionContent(base(current.content), edit, {
+		block &&
+		buildEditSuggestionContent(base(block.content), edit, {
 			id: noteId,
 			authorId: saved.author ?? null,
 		});
 
+	let current = getBlockContent(blockId);
+	let updated = build(current);
+
+	if (reopen !== null) {
+		if (!updated) {
+			await restorePayload(noteId, reopen);
+			return false;
+		}
+		try {
+			await reopenSuggestion(noteId);
+		} catch (error) {
+			await restorePayload(noteId, reopen);
+			throw error;
+		}
+		// The block may have changed while the note was reopened.
+		current = getBlockContent(blockId);
+		updated = build(current);
+	}
+
 	if (!updated) {
+		if (reopen !== null) {
+			// REST can't write the final status back, so the decision is lost.
+			// eslint-disable-next-line no-console
+			console.warn(
+				'[AI-Feedback] The block changed after a decided suggestion was reopened; it is now a plain note.',
+				{ noteId, blockId }
+			);
+		}
 		// The stored payload no longer matches the markers it replaced, so
 		// those go too.
 		if (replace && current) {
@@ -510,9 +542,10 @@ async function loadNote(noteId) {
  * the reply whose edit it is. A pending suggestion the root holds, its own
  * quick fix or an earlier reply's edit, gives way to the new one.
  *
- * The edit stays with Preview and Apply in the sidebar instead when the root
- * note is not an AI note (a mention thread a person started), or when the
- * author already accepted or rejected the root's suggestion.
+ * Once the author has accepted or rejected the root's suggestion, a newer
+ * edit reopens the root note with it as the pending suggestion. The edit
+ * stays with Preview and Apply in the sidebar instead when the root note is
+ * not an AI note (a mention thread a person started).
  *
  * Whether the root is an AI note comes from the caller, which has it from
  * the server: only the note's `ai_feedback` meta says so, and that is not in
@@ -540,6 +573,11 @@ export async function suggestReplyEdit(
 	) {
 		return false;
 	}
+	// A decided payload not yet put back would make this thread's last
+	// edit look decided.
+	if (!(await retryRestore(threadId))) {
+		return false;
+	}
 	const root = await loadNote(threadId);
 	const clientId = resolveBlockClientId(blockId, threadId);
 	if (!clientId || !root) {
@@ -547,11 +585,13 @@ export async function suggestReplyEdit(
 	}
 
 	const status = getRecordStatus(root);
-	if (status !== null && status !== 'pending') {
-		return false;
-	}
 	if (status === 'pending' && getSuggestionOwnerId(root) === reply.id) {
 		return true;
+	}
+	const isDecided = status !== null && status !== 'pending';
+	if (isDecided && getSuggestionOwnerId(root) === reply.id) {
+		// This edit was the one decided on.
+		return false;
 	}
 
 	try {
@@ -562,6 +602,8 @@ export async function suggestReplyEdit(
 				edit: reply.edit,
 				editOwnerId: reply.id,
 				replace: status === 'pending',
+				// A decided status implies a stored payload, see getRecordStatus().
+				reopen: isDecided ? root.meta._wp_suggestion : null,
 			}))
 		) {
 			return false;
@@ -1168,6 +1210,120 @@ export async function supersedeSuggestions(
 	}
 
 	return retired;
+}
+
+/**
+ * Waits between attempts to put a decided payload back.
+ */
+const RESTORE_RETRY_DELAYS = [500, 2000];
+
+/**
+ * Decided payloads that could not be put back yet, with the last error, by
+ * note ID.
+ *
+ * Until one is, its note pairs the new reply's edit with the old decision,
+ * which would label that edit as accepted or rejected.
+ */
+const pendingRestores = new Map();
+
+let isListeningForOnline = false;
+
+/**
+ * Puts a decided suggestion's payload back after a new one could not be
+ * suggested over it.
+ *
+ * Retries a few times, then keeps the payload to try again once the browser
+ * is back online, or before the thread's next reply edit.
+ *
+ * @param {number} noteId  Note ID.
+ * @param {string} payload The decided suggestion's `_wp_suggestion`.
+ * @return {Promise<boolean>} Whether the payload was put back.
+ */
+async function restorePayload(noteId, payload) {
+	pendingRestores.set(noteId, { payload, error: null });
+	let lastError;
+	for (let attempt = 0; attempt <= RESTORE_RETRY_DELAYS.length; attempt++) {
+		if (attempt > 0) {
+			await new Promise((resolve) =>
+				setTimeout(resolve, RESTORE_RETRY_DELAYS[attempt - 1])
+			);
+		}
+		if (await retryRestore(noteId)) {
+			return true;
+		}
+		lastError = pendingRestores.get(noteId)?.error;
+	}
+
+	listenForOnline();
+	// eslint-disable-next-line no-console
+	console.warn(
+		'[AI-Feedback] Could not restore a decided suggestion; will retry once back online.',
+		{
+			noteId,
+			decidedStatus: getLoadedSuggestionStatus(noteId),
+			error: lastError,
+		}
+	);
+	return false;
+}
+
+/**
+ * Tries once to put back a note's queued decided payload.
+ *
+ * @param {number} noteId Note ID.
+ * @return {Promise<boolean>} Whether nothing is left to put back.
+ */
+async function retryRestore(noteId) {
+	if (!pendingRestores.has(noteId)) {
+		return true;
+	}
+	const entry = pendingRestores.get(noteId);
+	try {
+		await saveNoteMeta(noteId, { _wp_suggestion: entry.payload });
+	} catch (error) {
+		entry.error = error;
+		return false;
+	}
+	// A newer restore may have queued meanwhile.
+	if (pendingRestores.get(noteId) === entry) {
+		pendingRestores.delete(noteId);
+	}
+	return true;
+}
+
+/**
+ * Retries every queued restore when the browser comes back online.
+ */
+function listenForOnline() {
+	if (isListeningForOnline || typeof window === 'undefined') {
+		return;
+	}
+	isListeningForOnline = true;
+	window.addEventListener('online', async () => {
+		for (const noteId of [...pendingRestores.keys()]) {
+			await retryRestore(noteId);
+		}
+	});
+}
+
+/**
+ * Reopens a note whose suggestion was accepted or rejected, as Gutenberg's
+ * Reopen does: the note is open again and its suggestion pending.
+ *
+ * @param {number} noteId Note ID.
+ * @return {Promise<Object>} The saved comment record.
+ */
+function reopenSuggestion(noteId) {
+	return dataDispatch(CORE_STORE).saveEntityRecord(
+		'root',
+		'comment',
+		{
+			id: noteId,
+			status: 'hold',
+			meta: { _wp_suggestion_status: 'pending' },
+		},
+		{ throwOnError: true }
+	);
 }
 
 /**

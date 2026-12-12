@@ -859,15 +859,66 @@ describe('suggestReplyEdit', () => {
 		expect(mocks.createInfoNotice).not.toHaveBeenCalled();
 	});
 
-	it.each(['applied-unsaved', 'rejected-unsaved', 'applied', 'rejected'])(
-		'leaves the edit to the sidebar once the root’s suggestion is %s',
-		async (status) => {
+	describe('once the root’s suggestion is decided', () => {
+		const DECIDED_PAYLOAD = '{"schemaVersion":2,"aiFeedbackEditOwner":38}';
+		const decidedRoot = (status) => ({
+			...ROOT,
+			status: 'approved',
+			meta: {
+				_wp_suggestion: DECIDED_PAYLOAD,
+				_wp_suggestion_status: status,
+			},
+		});
+
+		it.each([
+			'applied-unsaved',
+			'rejected-unsaved',
+			'applied',
+			'rejected',
+			'outdated',
+		])('reopens a root note whose suggestion is %s', async (status) => {
+			mocks.notes = [decidedRoot(status)];
+
+			await expect(suggestReplyEdit(reply, 39, 'block-1')).resolves.toBe(
+				true
+			);
+
+			const calls = mocks.saveEntityRecord.mock.calls.map(
+				([, , record]) => record
+			);
+			expect(calls).toHaveLength(2);
+			// The payload first, leaving the decision alone.
+			expect(calls[0].id).toBe(39);
+			expect(calls[0]).not.toHaveProperty('status');
+			expect(calls[0].meta).not.toHaveProperty('_wp_suggestion_status');
+			expect(JSON.parse(calls[0].meta._wp_suggestion)).toMatchObject({
+				aiFeedbackEditOwner: 40,
+			});
+			// Then the reopen, as Gutenberg's own Reopen writes it.
+			expect(calls[1]).toEqual({
+				id: 39,
+				status: 'hold',
+				meta: { _wp_suggestion_status: 'pending' },
+			});
+			expect(mocks.updateBlockAttributes).toHaveBeenCalledWith(
+				'block-1',
+				{
+					content:
+						'We met <mark class="wp-suggestion-add" data-suggestion-id="39" data-suggestion-type="add" data-author="0">to</mark><mark class="wp-suggestion-del" data-suggestion-id="39" data-suggestion-type="del" data-author="0">in order to</mark> plan.',
+				}
+			);
+			expect(mocks.setSuggestionStatus).toHaveBeenCalledWith(39, null);
+			expect(mocks.createInfoNotice).toHaveBeenCalledTimes(1);
+		});
+
+		it('leaves a decision on this same edit alone', async () => {
 			mocks.notes = [
 				{
-					...ROOT,
+					...decidedRoot('rejected-unsaved'),
 					meta: {
-						_wp_suggestion: '{"schemaVersion":2}',
-						_wp_suggestion_status: status,
+						_wp_suggestion:
+							'{"schemaVersion":2,"aiFeedbackEditOwner":40}',
+						_wp_suggestion_status: 'rejected-unsaved',
 					},
 				},
 			];
@@ -876,8 +927,196 @@ describe('suggestReplyEdit', () => {
 				false
 			);
 			expect(mocks.saveEntityRecord).not.toHaveBeenCalled();
-		}
-	);
+		});
+
+		it('keeps the decision when the server drops the payload', async () => {
+			mocks.notes = [decidedRoot('rejected')];
+			mocks.saveEntityRecord.mockImplementation(
+				async (kind, name, { id }) => ({
+					id,
+					author: 0,
+					meta: { _wp_suggestion: '' },
+				})
+			);
+
+			await expect(suggestReplyEdit(reply, 39, 'block-1')).resolves.toBe(
+				false
+			);
+
+			const calls = mocks.saveEntityRecord.mock.calls.map(
+				([, , record]) => record
+			);
+			expect(calls).toHaveLength(2);
+			expect(calls[1]).toEqual({
+				id: 39,
+				meta: { _wp_suggestion: DECIDED_PAYLOAD },
+			});
+			expect(mocks.updateBlockAttributes).not.toHaveBeenCalled();
+			expect(mocks.setSuggestionStatus).not.toHaveBeenCalled();
+		});
+
+		it('keeps the decision when the block changes during the save', async () => {
+			mocks.notes = [decidedRoot('rejected-unsaved')];
+			mocks.saveEntityRecord.mockImplementationOnce(
+				async (kind, name, record) => {
+					mocks.blocks['block-1'].attributes.content =
+						'We met to plan.';
+					return savedRecord(record);
+				}
+			);
+
+			await expect(suggestReplyEdit(reply, 39, 'block-1')).resolves.toBe(
+				false
+			);
+
+			const calls = mocks.saveEntityRecord.mock.calls.map(
+				([, , record]) => record
+			);
+			expect(calls).toHaveLength(2);
+			expect(calls[1]).toEqual({
+				id: 39,
+				meta: { _wp_suggestion: DECIDED_PAYLOAD },
+			});
+			expect(mocks.updateBlockAttributes).not.toHaveBeenCalled();
+		});
+
+		it('puts the payload back when the reopen fails', async () => {
+			mocks.notes = [decidedRoot('applied')];
+			mocks.saveEntityRecord
+				.mockImplementationOnce(async (kind, name, record) =>
+					savedRecord(record)
+				)
+				.mockRejectedValueOnce(new Error('nope'));
+
+			await expect(suggestReplyEdit(reply, 39, 'block-1')).resolves.toBe(
+				false
+			);
+
+			expect(mocks.saveEntityRecord).toHaveBeenLastCalledWith(
+				'root',
+				'comment',
+				{ id: 39, meta: { _wp_suggestion: DECIDED_PAYLOAD } },
+				{ throwOnError: true }
+			);
+			expect(mocks.updateBlockAttributes).not.toHaveBeenCalled();
+		});
+
+		it('retries putting the payload back when the first attempt fails', async () => {
+			vi.useFakeTimers();
+			mocks.notes = [decidedRoot('applied')];
+			mocks.saveEntityRecord
+				.mockImplementationOnce(async (kind, name, record) =>
+					savedRecord(record)
+				)
+				.mockRejectedValueOnce(new Error('offline'))
+				.mockRejectedValueOnce(new Error('offline'));
+
+			const result = suggestReplyEdit(reply, 39, 'block-1');
+			await vi.runAllTimersAsync();
+			await expect(result).resolves.toBe(false);
+			vi.useRealTimers();
+
+			const calls = mocks.saveEntityRecord.mock.calls.map(
+				([, , record]) => record
+			);
+			expect(calls).toHaveLength(4);
+			expect(calls[3]).toEqual({
+				id: 39,
+				meta: { _wp_suggestion: DECIDED_PAYLOAD },
+			});
+		});
+
+		it('keeps a payload it could not put back and restores it before the next edit', async () => {
+			vi.useFakeTimers();
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			mocks.notes = [decidedRoot('applied')];
+			mocks.saveEntityRecord
+				.mockImplementationOnce(async (kind, name, record) =>
+					savedRecord(record)
+				)
+				.mockRejectedValue(new Error('offline'));
+
+			const result = suggestReplyEdit(reply, 39, 'block-1');
+			await vi.runAllTimersAsync();
+			await expect(result).resolves.toBe(false);
+			vi.useRealTimers();
+
+			// Reopen, then the restore and its two retries.
+			expect(mocks.saveEntityRecord).toHaveBeenCalledTimes(5);
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining('Could not restore'),
+				expect.objectContaining({ noteId: 39 })
+			);
+
+			// Still offline: the next edit waits rather than build on the
+			// mislabeled note.
+			mocks.saveEntityRecord.mockClear();
+			await expect(suggestReplyEdit(reply, 39, 'block-1')).resolves.toBe(
+				false
+			);
+			expect(mocks.saveEntityRecord).toHaveBeenCalledTimes(1);
+			expect(mocks.saveEntityRecord).toHaveBeenCalledWith(
+				'root',
+				'comment',
+				{ id: 39, meta: { _wp_suggestion: DECIDED_PAYLOAD } },
+				{ throwOnError: true }
+			);
+
+			// Back online: the payload goes back, and nothing is left queued.
+			mocks.saveEntityRecord.mockReset();
+			mocks.saveEntityRecord.mockImplementation((kind, name, record) =>
+				savedRecord(record)
+			);
+			window.dispatchEvent(new Event('online'));
+			await vi.waitFor(() =>
+				expect(mocks.saveEntityRecord).toHaveBeenCalledWith(
+					'root',
+					'comment',
+					{ id: 39, meta: { _wp_suggestion: DECIDED_PAYLOAD } },
+					{ throwOnError: true }
+				)
+			);
+			mocks.saveEntityRecord.mockClear();
+			window.dispatchEvent(new Event('online'));
+			await Promise.resolve();
+			expect(mocks.saveEntityRecord).not.toHaveBeenCalled();
+			warn.mockRestore();
+		});
+
+		it('turns the note back into a plain note when the block changes after the reopen', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			mocks.notes = [decidedRoot('rejected')];
+			mocks.saveEntityRecord
+				.mockImplementationOnce(async (kind, name, record) =>
+					savedRecord(record)
+				)
+				.mockImplementationOnce(async (kind, name, record) => {
+					mocks.blocks['block-1'].attributes.content =
+						'We met to plan.';
+					return savedRecord(record);
+				});
+
+			await expect(suggestReplyEdit(reply, 39, 'block-1')).resolves.toBe(
+				false
+			);
+
+			expect(mocks.saveEntityRecord).toHaveBeenLastCalledWith(
+				'root',
+				'comment',
+				{
+					id: 39,
+					meta: { _wp_suggestion: null, _wp_suggestion_status: null },
+				},
+				{ throwOnError: true }
+			);
+			expect(mocks.updateBlockAttributes).not.toHaveBeenCalled();
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining('now a plain note'),
+				{ noteId: 39, blockId: 'block-1' }
+			);
+			warn.mockRestore();
+		});
+	});
 
 	it('leaves the edit to the sidebar in a thread a person started', async () => {
 		mocks.notes = [{ ...ROOT, author: 3 }];
