@@ -665,3 +665,32 @@ add_filter(
 	30,
 	3
 );
+
+// A review of a post opening with "Dismissal fixture" flags each of its first
+// three blocks for passive voice, so tests can dismiss the same kind of note
+// until Fresh Eyes offers to stop flagging it.
+add_filter(
+	'ai_feedback_mock_review',
+	static function ( array $response, array $blocks ): array {
+		$first   = is_array( $blocks[0] ?? null ) ? $blocks[0] : array();
+		$content = is_string( $first['content'] ?? null ) ? $first['content'] : '';
+		if ( ! str_starts_with( $content, 'Dismissal fixture' ) ) {
+			return $response;
+		}
+
+		$response['feedback'] = array();
+		foreach ( array_slice( $blocks, 0, 3 ) as $i => $block ) {
+			$response['feedback'][] = array(
+				'block_id' => is_array( $block ) ? ( $block['clientId'] ?? '' ) : '',
+				'category' => 'tone',
+				'severity' => 'suggestion',
+				'title'    => 'Passive sentence ' . ( $i + 1 ),
+				'kind'     => 'passive voice',
+				'feedback' => 'Say who did it.',
+			);
+		}
+		return $response;
+	},
+	10,
+	2
+);

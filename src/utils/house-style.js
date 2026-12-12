@@ -70,12 +70,16 @@ function publish(state) {
  * @param {string} rule.text     Rule text.
  * @param {string} [rule.scope]  SCOPE_USER or SCOPE_SITE.
  * @param {number} [rule.noteId] AI reply that proposed the rule.
+ * @param {string} [rule.kind]   Kind of note the rule stops flagging, when it comes from the offer after repeated dismissals.
  * @return {Promise<HouseStyleState>} Rules after the change.
  */
-export function addRule({ text, scope = SCOPE_USER, noteId }) {
+export function addRule({ text, scope = SCOPE_USER, noteId, kind }) {
 	const data = { text, scope };
 	if (noteId) {
 		data.note_id = noteId;
+	}
+	if (kind) {
+		data.kind = kind;
 	}
 	return apiFetch({ path: HOUSE_STYLE_PATH, method: 'POST', data }).then(
 		publish
@@ -124,6 +128,21 @@ export function dismissProposal(noteId) {
 	return apiFetch({
 		path: `${HOUSE_STYLE_PATH}/proposals/${Number(noteId)}/dismiss`,
 		method: 'POST',
+	});
+}
+
+/**
+ * Record that the author skipped the offer to stop flagging a kind of
+ * note. Its count starts again.
+ *
+ * @param {string} kind Kind of note.
+ * @return {Promise<Object>} Response.
+ */
+export function dismissDismissalOffer(kind) {
+	return apiFetch({
+		path: `${HOUSE_STYLE_PATH}/dismissal-offers/dismiss`,
+		method: 'POST',
+		data: { kind },
 	});
 }
 

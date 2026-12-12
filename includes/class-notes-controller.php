@@ -107,10 +107,15 @@ class Notes_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'resolve_note' ),
 					'permission_callback' => array( $this, 'update_note_permissions_check' ),
 					'args'                => array(
-						'note_id' => array(
+						'note_id'   => array(
 							'required'          => true,
 							'type'              => 'integer',
 							'sanitize_callback' => 'absint',
+						),
+						'dismissed' => array(
+							'description' => __( 'Whether the user dismissed the note, rather than resolving it by applying its fix. Counted toward offering to stop flagging its kind.', 'fresh-eyes' ),
+							'type'        => 'boolean',
+							'default'     => false,
 						),
 					),
 				),
@@ -127,10 +132,15 @@ class Notes_Controller extends WP_REST_Controller {
 					'callback'            => array( $this, 'unresolve_note' ),
 					'permission_callback' => array( $this, 'update_note_permissions_check' ),
 					'args'                => array(
-						'note_id' => array(
+						'note_id'   => array(
 							'required'          => true,
 							'type'              => 'integer',
 							'sanitize_callback' => 'absint',
+						),
+						'dismissed' => array(
+							'description' => __( 'Whether this restores a note the user dismissed, taking the dismissal back.', 'fresh-eyes' ),
+							'type'        => 'boolean',
+							'default'     => false,
 						),
 					),
 				),
@@ -316,6 +326,13 @@ class Notes_Controller extends WP_REST_Controller {
 
 		$thread = $this->notes_manager->sync_thread_status( is_numeric( $note_id ) ? (int) $note_id : 0, true );
 
+		// Only the sidebar's Dismiss counts, not a note resolved by its fix.
+		$offer   = null;
+		$note_id = is_numeric( $note_id ) ? (int) $note_id : 0;
+		if ( true === $request->get_param( 'dismissed' ) && self::is_ai_feedback( $note_id ) ) {
+			$offer = House_Style_Dismissals::record( $note_id );
+		}
+
 		return rest_ensure_response(
 			array(
 				'success'         => true,
@@ -324,6 +341,7 @@ class Notes_Controller extends WP_REST_Controller {
 				'thread_id'       => $thread['thread_id'],
 				'thread_resolved' => $thread['thread_resolved'],
 				'thread_changed'  => $thread['thread_changed'],
+				'rule_offer'      => $offer,
 			)
 		);
 	}
@@ -359,6 +377,14 @@ class Notes_Controller extends WP_REST_Controller {
 
 		$thread = $this->notes_manager->sync_thread_status( is_numeric( $note_id ) ? (int) $note_id : 0, false );
 
+		// Restoring a dismissed note takes the dismissal back, and with it
+		// an offer that no longer has enough dismissals behind it.
+		$kind    = '';
+		$note_id = is_numeric( $note_id ) ? (int) $note_id : 0;
+		if ( true === $request->get_param( 'dismissed' ) && self::is_ai_feedback( $note_id ) ) {
+			$kind = House_Style_Dismissals::forget( $note_id );
+		}
+
 		return rest_ensure_response(
 			array(
 				'success'         => true,
@@ -367,8 +393,21 @@ class Notes_Controller extends WP_REST_Controller {
 				'thread_id'       => $thread['thread_id'],
 				'thread_resolved' => $thread['thread_resolved'],
 				'thread_changed'  => $thread['thread_changed'],
+				'kind'            => $kind,
+				'rule_offer'      => '' === $kind ? null : House_Style_Dismissals::get_offer( $kind ),
 			)
 		);
+	}
+
+	/**
+	 * Whether a note is AI feedback.
+	 *
+	 * @param  int $note_id Note ID.
+	 * @return bool
+	 */
+	private static function is_ai_feedback( int $note_id ): bool {
+		// Notes_Manager stores the flag as '1'.
+		return '1' === get_comment_meta( $note_id, Notes_Manager::AI_META_KEY, true );
 	}
 
 	/**

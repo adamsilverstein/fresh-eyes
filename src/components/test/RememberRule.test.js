@@ -257,4 +257,50 @@ describe('RememberRule', () => {
 
 		expect(container).toBeEmptyDOMElement();
 	});
+
+	it('saves an offer after repeated dismissals with its kind', async () => {
+		const user = userEvent.setup();
+		mockRequests(RULES, RULES);
+		render(
+			<RememberRule
+				kind="passive voice"
+				proposal={{ text: "Don't flag passive voice.", status: '' }}
+			/>
+		);
+
+		await user.click(screen.getByRole('button', { name: 'Remember' }));
+
+		expect(apiFetch).toHaveBeenLastCalledWith({
+			path: '/ai-feedback/v1/house-style',
+			method: 'POST',
+			data: {
+				text: "Don't flag passive voice.",
+				scope: 'user',
+				kind: 'passive voice',
+			},
+		});
+	});
+
+	it('skips an offer after repeated dismissals and says so', async () => {
+		const user = userEvent.setup();
+		const onDismiss = vi.fn();
+		mockRequests(RULES, {});
+		const { container } = render(
+			<RememberRule
+				kind="passive voice"
+				proposal={{ text: "Don't flag passive voice.", status: '' }}
+				onDismiss={onDismiss}
+			/>
+		);
+
+		await user.click(screen.getByRole('button', { name: 'Not now' }));
+
+		expect(apiFetch).toHaveBeenCalledWith({
+			path: '/ai-feedback/v1/house-style/dismissal-offers/dismiss',
+			method: 'POST',
+			data: { kind: 'passive voice' },
+		});
+		expect(onDismiss).toHaveBeenCalled();
+		expect(container).toBeEmptyDOMElement();
+	});
 });

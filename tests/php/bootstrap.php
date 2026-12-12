@@ -13,6 +13,7 @@ $includes_dir = dirname(__DIR__, 2) . '/includes/';
 require_once $includes_dir . 'class-logger.php';
 require_once $includes_dir . 'class-user-preferences.php';
 require_once $includes_dir . 'class-house-style.php';
+require_once $includes_dir . 'class-house-style-dismissals.php';
 require_once $includes_dir . 'class-personas.php';
 require_once $includes_dir . 'class-prompt-builder.php';
 require_once $includes_dir . 'class-block-change.php';
@@ -517,7 +518,18 @@ if ( ! function_exists( 'get_user_meta' ) ) {
 }
 
 if ( ! function_exists( 'update_user_meta' ) ) {
-	function update_user_meta( $user_id, $key, $value ) {
+	function update_user_meta( $user_id, $key, $value, $prev_value = '' ) {
+		// A test can have another request save first, once.
+		if ( isset( $GLOBALS['test_user_meta_race'] ) ) {
+			$race = $GLOBALS['test_user_meta_race'];
+			unset( $GLOBALS['test_user_meta_race'] );
+			$race();
+		}
+		// Like core's update_metadata(), which only updates a row still
+		// holding a non-empty previous value.
+		if ( ! empty( $prev_value ) && ( $GLOBALS['test_user_meta'][ $user_id ][ $key ] ?? null ) !== $prev_value ) {
+			return false;
+		}
 		// Like core's update_metadata(), which unslashes the value.
 		$GLOBALS['test_user_meta'][ $user_id ][ $key ] = wp_unslash( $value );
 		return true;

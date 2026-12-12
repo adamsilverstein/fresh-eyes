@@ -693,6 +693,14 @@ class Response_Parser {
 			return $validated;
 		}
 
+		// Optional name of what the note flags, counted when it is dismissed.
+		// Proofreading fixes are left out: a dismissed typo fix is a one-off
+		// word, not a kind of note to stop flagging.
+		$kind = House_Style_Dismissals::sanitize_kind( $item['kind'] ?? null );
+		if ( '' !== $kind ) {
+			$validated['kind'] = $kind;
+		}
+
 		// Optional structural edit, at most one per block in a review. It
 		// replaces any quick fix, so the note proposes a single change.
 		if ( isset( $item['block_action'] ) && is_string( $block_id ) && ! isset( $actioned[ $block_id ] ) ) {

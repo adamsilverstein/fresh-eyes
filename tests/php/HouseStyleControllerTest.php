@@ -10,6 +10,7 @@ namespace AI_Feedback\Tests;
 use PHPUnit\Framework\TestCase;
 use AI_Feedback\House_Style;
 use AI_Feedback\House_Style_Controller;
+use AI_Feedback\House_Style_Dismissals;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -366,5 +367,54 @@ class HouseStyleControllerTest extends TestCase {
 
 		$this->assertSame( array(), House_Style::get_rules( House_Style::SCOPE_SITE ) );
 		$this->assertCount( 4, House_Style::get_rules( House_Style::SCOPE_USER ) );
+	}
+
+	/**
+	 * Dismiss notes of a kind until the offer is due.
+	 *
+	 * @param string $kind Kind.
+	 */
+	private function dismiss_until_offered( string $kind ): void {
+		for ( $id = 501; $id <= 500 + House_Style_Dismissals::DEFAULT_THRESHOLD; $id++ ) {
+			$GLOBALS['test_comment_meta'][ $id ][ House_Style_Dismissals::NOTE_META_KEY ] = $kind;
+			House_Style_Dismissals::record( $id );
+		}
+		$this->assertNotNull( House_Style_Dismissals::get_offer( $kind ) );
+	}
+
+	/**
+	 * Saving the offered rule starts the kind's count again, and the saved
+	 * rule keeps it from being offered.
+	 */
+	public function test_saving_offered_rule_resets_kind(): void {
+		$this->dismiss_until_offered( 'passive voice' );
+
+		$this->data( $this->controller->create_rule( $this->request( array( 'text' => "Don't flag passive voice.", 'kind' => 'passive voice' ) ) ) );
+
+		$this->assertSame( array( "Don't flag passive voice." ), House_Style::get_prompt_rules( self::USER_ID ) );
+		$this->assertSame( array(), House_Style_Dismissals::get_prompt_kinds( self::USER_ID ) );
+	}
+
+	/**
+	 * Not now on the offer starts the kind's count again and saves no rule.
+	 */
+	public function test_dismissing_offer_resets_kind(): void {
+		$this->dismiss_until_offered( 'passive voice' );
+
+		$data = $this->data( $this->controller->dismiss_dismissal_offer( $this->request( array( 'kind' => 'Passive voice' ) ) ) );
+
+		$this->assertSame( 'Passive voice', $data['kind'] );
+		$this->assertNull( House_Style_Dismissals::get_offer( 'passive voice' ) );
+		$this->assertSame( array(), House_Style::get_prompt_rules( self::USER_ID ) );
+	}
+
+	/**
+	 * Dismissing an offer needs edit_posts, like reading the rules.
+	 */
+	public function test_dismiss_offer_permissions(): void {
+		$this->act_as( array( 'read' ) );
+		$this->assertInstanceOf( \WP_Error::class, $this->controller->get_rules_permissions_check() );
+		$this->act_as( array( 'edit_posts' ) );
+		$this->assertTrue( $this->controller->get_rules_permissions_check() );
 	}
 }

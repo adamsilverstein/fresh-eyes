@@ -136,6 +136,7 @@ class Uninstaller {
 		Personas::META_KEY,
 		House_Style::PROPOSAL_META_KEY,
 		House_Style::PROPOSAL_STATUS_META_KEY,
+		House_Style_Dismissals::NOTE_META_KEY,
 		Notes_Manager::REPLY_EDIT_META_KEY,
 		Notes_Manager::BLOCK_ACTION_META_KEY,
 		Notes_Manager::BLOCK_CHANGE_META_KEY,
@@ -285,8 +286,8 @@ class Uninstaller {
 
 	/**
 	 * Remove the plugin's user meta for every user: review preferences,
-	 * rate limit timestamps, personal house style rules on every site, and
-	 * the plugin's scope of the editor preferences.
+	 * rate limit timestamps, personal house style rules and dismissal counts
+	 * on every site, and the plugin's scope of the editor preferences.
 	 */
 	public static function clean_users(): void {
 		foreach ( self::USER_META as $key ) {
@@ -297,6 +298,11 @@ class Uninstaller {
 		// user has left, or that were deleted, are covered too.
 		foreach ( self::user_meta_keys_ending_with( House_Style::USER_META_KEY ) as $key ) {
 			if ( 1 === preg_match( House_Style::user_meta_key_pattern(), $key ) ) {
+				delete_metadata( 'user', 0, $key, '', true );
+			}
+		}
+		foreach ( self::user_meta_keys_ending_with( House_Style_Dismissals::USER_META_KEY ) as $key ) {
+			if ( 1 === preg_match( House_Style_Dismissals::user_meta_key_pattern(), $key ) ) {
 				delete_metadata( 'user', 0, $key, '', true );
 			}
 		}

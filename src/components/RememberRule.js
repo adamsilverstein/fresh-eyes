@@ -2,8 +2,9 @@
  * RememberRule component.
  *
  * Shown under an AI reply that offers to remember a stated preference as a
- * house style rule, and for each rule suggested from published posts in
- * the House style settings. The whole rule is shown, since the AI wrote it
+ * house style rule, for each rule suggested from published posts in the
+ * House style settings, and in the sidebar after the author keeps
+ * dismissing one kind of note. The whole rule is shown, since the AI wrote it
  * and it may say more than the author did. The author can edit it before
  * saving; nothing is saved until they click Remember, and the confirmation
  * shows the rule as saved.
@@ -18,6 +19,7 @@ import {
 	SCOPE_SITE,
 	SCOPE_USER,
 	addRule,
+	dismissDismissalOffer,
 	dismissProposal,
 	hasRule,
 } from '../utils/house-style';
@@ -28,12 +30,15 @@ import {
 const DEFAULT_MAX_LENGTH = 150;
 
 /**
- * @param {Object} props
- * @param {number} [props.noteId]       AI reply that proposed the rule, when one did.
- * @param {Object} props.proposal       Proposal: { text, status }, status '', 'saved' or 'dismissed'.
- * @param {string} [props.label]        Field label. Defaults to the offer shown in a thread.
- * @param {string} [props.help]         Help text under the field.
- * @param {string} [props.defaultScope] Scope first selected for a user who manages site rules.
+ * @param {Object}     props
+ * @param {number}     [props.noteId]       AI reply that proposed the rule, when one did.
+ * @param {Object}     props.proposal       Proposal: { text, status }, status '', 'saved' or 'dismissed'.
+ * @param {string}     [props.label]        Field label. Defaults to the offer shown in a thread.
+ * @param {string}     [props.help]         Help text under the field.
+ * @param {string}     [props.defaultScope] Scope first selected for a user who manages site rules.
+ * @param {string}     [props.kind]         Kind of note the rule stops flagging, when offered after repeated dismissals.
+ * @param {() => void} [props.onSaved]      Called after the rule is saved.
+ * @param {() => void} [props.onDismiss]    Called after Not now.
  * @return {Element|null} The offer, a saved confirmation, or null once dismissed.
  */
 export default function RememberRule({
@@ -42,6 +47,9 @@ export default function RememberRule({
 	label,
 	help,
 	defaultScope = SCOPE_USER,
+	kind,
+	onSaved,
+	onDismiss,
 }) {
 	const { rules } = useHouseStyle();
 	const [text, setText] = useState(proposal?.text || '');
@@ -79,11 +87,13 @@ export default function RememberRule({
 			text,
 			scope: canManageSite ? scope : SCOPE_USER,
 			noteId,
+			kind,
 		})
 			.then((state) => {
 				setSavedText(state?.rule?.text || null);
 				setStatus('saved');
 				speak(__('Saved to house style.', 'fresh-eyes'));
+				onSaved?.();
 			})
 			.catch((requestError) =>
 				setError(
@@ -100,6 +110,10 @@ export default function RememberRule({
 		if (noteId) {
 			dismissProposal(noteId).catch(() => {});
 		}
+		if (kind) {
+			dismissDismissalOffer(kind).catch(() => {});
+		}
+		onDismiss?.();
 	};
 
 	return (

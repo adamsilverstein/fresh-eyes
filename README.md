@@ -210,6 +210,8 @@ Fresh Eyes can't search the web, so it declines requests to research or link to 
 
 When you tell the AI how you always write, for example "we use sentence case for headings here", its reply offers **Remember this for future reviews** with the preference as a short rule. Edit it if you like, then click **Remember**; nothing is saved until you do. Later reviews flag writing that breaks a rule and stop flagging what a rule allows.
 
+Keep dismissing the same kind of note, such as passive voice, and after the third time the sidebar asks **Stop flagging this?** with a rule like "Don't flag passive voice." Edit it, keep it with **Remember** or skip it with **Not now**; nothing is saved until you click. Only **Dismiss** counts, not a note you resolved by applying its fix.
+
 Manage rules under **House style** in Review Settings. Rules marked **Just me** apply to your own reviews; administrators can also add rules for **Everyone on this site**.
 
 To start from how you already write, click **Suggest rules from published posts**. Fresh Eyes reads your 5 most recent published posts (the whole site's, for an administrator choosing **Everyone on this site**) and proposes up to 5 rules. Each one can be edited, kept with **Remember** or skipped with **Not now**; nothing is saved until you keep it. Only published posts you can read are sent, never drafts, private or password protected posts, and the request counts as one review against the hourly limit.
@@ -227,7 +229,7 @@ Deactivating the plugin keeps everything. Deleting it removes its settings and p
 | Removed | Kept |
 |---------|------|
 | Review settings, site and per-user | Notes (comments of type `note`) |
-| House style rules, site and personal, on every site | The notes' meta: feedback details, suggested edits, personas, mentions, house style proposals, reply status |
+| House style rules, site and personal, and dismissal counts, on every site | The notes' meta: feedback details, suggested edits, personas, mentions, house style proposals, reply status |
 | Review history (`_ai_feedback_history` and `_ai_feedback_open_notes` post meta) | |
 | Usage analytics and rate limit records | |
 | The plugin's editor preferences (tips, welcome guide) | |

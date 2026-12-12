@@ -162,7 +162,10 @@ describe('FeedbackItem quick actions', () => {
 			);
 		});
 
-		expect(setNoteResolved).toHaveBeenCalledWith(7, true);
+		// Counted as a dismissal, unlike a note resolved by its fix.
+		expect(setNoteResolved).toHaveBeenCalledWith(7, true, {
+			dismissed: true,
+		});
 
 		await waitFor(() =>
 			expect(registry.select(noticesStore).getNotices()).toHaveLength(1)
@@ -173,7 +176,9 @@ describe('FeedbackItem quick actions', () => {
 		await act(async () => {
 			notice.actions[0].onClick();
 		});
-		expect(setNoteResolved).toHaveBeenLastCalledWith(7, false);
+		expect(setNoteResolved).toHaveBeenLastCalledWith(7, false, {
+			dismissed: true,
+		});
 	});
 
 	it('shows dismissed items collapsed with a restore action', async () => {
@@ -192,7 +197,9 @@ describe('FeedbackItem quick actions', () => {
 				})
 			);
 		});
-		expect(setNoteResolved).toHaveBeenCalledWith(7, false);
+		expect(setNoteResolved).toHaveBeenCalledWith(7, false, {
+			dismissed: true,
+		});
 	});
 
 	it('hides dismiss for items without a note ID', () => {

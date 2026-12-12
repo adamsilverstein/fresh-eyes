@@ -223,10 +223,11 @@ class Review_Service {
 		$attached             = array_column( $images, 'block_id' );
 
 		// Build prompt with existing feedback context if available.
-		$options['image_blocks'] = $attached;
-		$options['house_style']  = House_Style::get_prompt_rules( get_current_user_id() );
-		$prompt                  = $this->prompt_builder->build_review_prompt( $blocks, $options, $existing_feedback );
-		$system_instruction      = $this->prompt_builder->get_system_instruction( $is_continuation );
+		$options['image_blocks']    = $attached;
+		$options['house_style']     = House_Style::get_prompt_rules( get_current_user_id() );
+		$options['dismissed_kinds'] = House_Style_Dismissals::get_prompt_kinds( get_current_user_id() );
+		$prompt                     = $this->prompt_builder->build_review_prompt( $blocks, $options, $existing_feedback );
+		$system_instruction         = $this->prompt_builder->get_system_instruction( $is_continuation );
 
 		Logger::debug( sprintf( 'Calling AI model: %s', $model ) );
 

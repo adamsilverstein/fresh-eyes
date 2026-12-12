@@ -15,7 +15,8 @@ use WP_Error;
 
 /**
  * Lists, adds, edits and removes house style rules, records what the
- * author did with a rule an AI reply proposed, and suggests rules from
+ * author did with a rule an AI reply proposed or with the offer to stop
+ * flagging a kind of note they keep dismissing, and suggests rules from
  * published posts.
  *
  * Anyone who can edit posts can read the site rules, which shape their
@@ -75,6 +76,10 @@ class House_Style_Controller extends WP_REST_Controller {
 			'type'        => 'string',
 			'required'    => true,
 		);
+		$kind  = array(
+			'description' => __( 'Kind of note the user kept dismissing, when the rule comes from the offer to stop flagging it. Its count starts again.', 'fresh-eyes' ),
+			'type'        => 'string',
+		);
 
 		register_rest_route(
 			self::ROUTE_NAMESPACE,
@@ -97,6 +102,7 @@ class House_Style_Controller extends WP_REST_Controller {
 							'type'              => 'integer',
 							'sanitize_callback' => 'absint',
 						),
+						'kind'    => $kind,
 					),
 				),
 			)
@@ -142,6 +148,21 @@ class House_Style_Controller extends WP_REST_Controller {
 							'default'           => AI_FEEDBACK_DEFAULT_MODEL,
 							'sanitize_callback' => 'sanitize_text_field',
 						),
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::ROUTE_NAMESPACE,
+			'/' . $this->rest_base . '/dismissal-offers/dismiss',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'dismiss_dismissal_offer' ),
+					'permission_callback' => array( $this, 'get_rules_permissions_check' ),
+					'args'                => array(
+						'kind' => array_merge( $kind, array( 'required' => true ) ),
 					),
 				),
 			)
@@ -255,6 +276,11 @@ class House_Style_Controller extends WP_REST_Controller {
 			House_Style::set_proposal_status( $note_id, 'saved' );
 		}
 
+		$kind = self::string_param( $request, 'kind' );
+		if ( '' !== $kind ) {
+			House_Style_Dismissals::reset( $kind );
+		}
+
 		// 200 when the list already had the rule.
 		return new WP_REST_Response( self::get_state( $rule ), in_array( $rule['id'], $existing, true ) ? 200 : 201 );
 	}
@@ -309,6 +335,23 @@ class House_Style_Controller extends WP_REST_Controller {
 			),
 			200
 		);
+	}
+
+	/**
+	 * POST /house-style/dismissal-offers/dismiss
+	 *
+	 * The user skipped the offer to stop flagging a kind of note. Its count
+	 * starts again, so it is offered again only after as many dismissals.
+	 *
+	 * @param  WP_REST_Request $request Request.
+	 * @phpstan-param WP_REST_Request<array<string, mixed>> $request
+	 * @return WP_REST_Response
+	 */
+	public function dismiss_dismissal_offer( WP_REST_Request $request ): WP_REST_Response {
+		$kind = House_Style_Dismissals::sanitize_kind( self::string_param( $request, 'kind' ) );
+		House_Style_Dismissals::reset( $kind );
+
+		return new WP_REST_Response( array( 'kind' => $kind ), 200 );
 	}
 
 	/**

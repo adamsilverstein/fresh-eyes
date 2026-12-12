@@ -340,3 +340,13 @@ export function getChunkSize(state) {
 export function isFixApplied(state, noteId) {
 	return !!state.appliedFixes?.[noteId];
 }
+
+/**
+ * Get the offer to stop flagging a kind of note the user keeps dismissing.
+ *
+ * @param {Object} state Store state.
+ * @return {{kind: string, text: string, count: number}|null} Offer, or null.
+ */
+export function getRuleOffer(state) {
+	return state.ruleOffer || null;
+}

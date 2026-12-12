@@ -131,6 +131,9 @@ class UninstallerTest extends TestCase {
 			'wp_other_ai_feedback_personal_house_style'   => 'Kept',
 			'myplugin_ai_feedback_personal_house_style'   => 'Kept',
 			'wp_ai_feedback_personal_house_style_backup'  => 'Kept',
+			'wp_ai_feedback_dismissed_kinds'              => array( array( 'kind' => 'jargon' ) ),
+			'wp_3_ai_feedback_dismissed_kinds'            => array( array( 'kind' => 'jargon' ) ),
+			'myplugin_ai_feedback_dismissed_kinds'        => 'Kept',
 			'wp_persisted_preferences'                    => array(
 				'core/edit-post' => array( 'welcomeGuide' => false ),
 				'ai-feedback'    => array( 'welcomed' => true ),
@@ -188,6 +191,7 @@ class UninstallerTest extends TestCase {
 				'wp_other_ai_feedback_personal_house_style'  => 'Kept',
 				'myplugin_ai_feedback_personal_house_style'  => 'Kept',
 				'wp_ai_feedback_personal_house_style_backup' => 'Kept',
+				'myplugin_ai_feedback_dismissed_kinds'       => 'Kept',
 				'wp_persisted_preferences'                   => array(
 					'core/edit-post' => array( 'welcomeGuide' => false ),
 				),
@@ -434,6 +438,9 @@ class UninstallerTest extends TestCase {
 		'class-review-service.php update_user_meta',
 		// Per-site personal rules: House_Style::user_meta_key(), matched by its pattern.
 		'class-house-style.php update_user_meta',
+		// Per-site dismissal counts: House_Style_Dismissals::user_meta_key(), matched by its pattern.
+		'class-house-style-dismissals.php update_user_meta',
+		'class-house-style-dismissals.php add_user_meta',
 		// Core's capabilities and user_level keys, emptied on the Fresh Eyes user.
 		'class-fresh-eyes-user.php update_user_meta',
 		// The uninstaller rewriting core's persisted_preferences without the plugin's scope.
