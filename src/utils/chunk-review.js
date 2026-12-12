@@ -2,6 +2,7 @@
  * Helpers for reviewing large documents in several requests.
  */
 import { mergeStrengths } from './strengths';
+import { getReviewLinks } from './strength-notes';
 
 /**
  * Default blocks per review request, matching the server default.
@@ -69,6 +70,14 @@ export function mergeChunkResponses(responses) {
 				...acc.block_mapping,
 				...(response.block_mapping || {}),
 			},
+			strength_notes: {
+				...acc.strength_notes,
+				...getReviewLinks({ strength_notes: response.strength_notes }),
+			},
+			removed_strength_notes: [
+				...acc.removed_strength_notes,
+				...(response.removed_strength_notes || []),
+			],
 			note_count: acc.note_count + (response.note_count || 0),
 			images_skipped: [
 				...acc.images_skipped,
@@ -95,6 +104,8 @@ export function mergeChunkResponses(responses) {
 			notes: [],
 			note_ids: [],
 			block_mapping: {},
+			strength_notes: {},
+			removed_strength_notes: [],
 			note_count: 0,
 			images_skipped: [],
 			summary: {

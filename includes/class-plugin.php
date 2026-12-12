@@ -130,6 +130,8 @@ class Plugin {
 	private function init_hooks(): void {
 		add_action( 'init', array( Review_History::class, 'register_meta' ) );
 		add_action( 'init', array( Notes_Manager::class, 'register_meta' ) );
+		add_action( 'init', array( Strength_Notes::class, 'register_meta' ) );
+		add_filter( 'rest_pre_insert_comment', array( Strength_Notes::class, 'lock_rest_reply' ), PHP_INT_MAX, 2 );
 		Personas::register();
 		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
 		add_action( 'ai_feedback_after_review', array( Review_History::class, 'record' ), 10, 2 );

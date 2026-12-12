@@ -11,6 +11,7 @@ import {
 	extractTextContent,
 	getBlockAnchor,
 } from './block-utils';
+import { getLinkedNoteIds } from './strength-notes';
 
 /**
  * Collect the note IDs already stored on blocks.
@@ -21,9 +22,9 @@ import {
  */
 function collectLinks(blocks, linked, free) {
 	for (const block of blocks) {
-		const noteId = block.attributes?.metadata?.noteId;
-		if (noteId) {
-			linked.add(noteId);
+		const noteIds = getLinkedNoteIds(block.attributes?.metadata?.noteId);
+		if (noteIds.length) {
+			noteIds.forEach((id) => linked.add(id));
 		} else {
 			free.push(block);
 		}

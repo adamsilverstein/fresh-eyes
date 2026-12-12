@@ -182,8 +182,9 @@ class Fresh_Eyes_User {
 	private static function is_fresh_eyes_avatar( mixed $id_or_email ): bool {
 		if ( $id_or_email instanceof WP_Comment ) {
 			// Never by author name, which anyone can type on a comment form.
-			// Every AI note the plugin ever wrote carries the meta.
-			if ( (int) $id_or_email->comment_ID > 0 && '1' === get_comment_meta( (int) $id_or_email->comment_ID, 'ai_feedback', true ) ) {
+			// Every AI note the plugin ever wrote carries the meta, or the
+			// strength note meta.
+			if ( (int) $id_or_email->comment_ID > 0 && ( '1' === get_comment_meta( (int) $id_or_email->comment_ID, 'ai_feedback', true ) || Strength_Notes::is_strength_note( (int) $id_or_email->comment_ID ) ) ) {
 				return true;
 			}
 			$id_or_email = $id_or_email->user_id;

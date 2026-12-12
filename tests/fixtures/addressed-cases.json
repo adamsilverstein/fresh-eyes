@@ -1,5 +1,5 @@
 {
-	"_comment": "Which notes count toward \"N of M addressed\". Shared by tests/php/ReviewProgressTest.php (Review_Progress) and src/utils/test/progress.test.js (getFeedbackProgress), so the server and the editor apply the same rules. status is the note's comment status ('hold', 'approved', 'trash', 'spam', or 'deleted' for a note that no longer exists); parent_status, when set, makes the note a reply in a thread with that status; meta is the note's comment meta. expected is 'addressed', 'open' or 'excluded' (left out of both counts).",
+	"_comment": "Which notes count toward \"N of M addressed\". Shared by tests/php/ReviewProgressTest.php (Review_Progress) and src/utils/test/progress.test.js (getFeedbackProgress), so the server and the editor apply the same rules. status is the note's comment status ('hold', 'approved', 'trash', 'spam', or 'deleted' for a note that no longer exists); parent_status, when set, makes the note a reply in a thread with that status; meta is the note's comment meta; a strength note (ai_feedback_strength) is praise, never counted. expected is 'addressed', 'open' or 'excluded' (left out of both counts).",
 	"cases": [
 		{ "name": "open note", "status": "hold", "meta": {}, "expected": "open" },
 		{ "name": "dismissed in the sidebar", "status": "hold", "meta": { "ai_feedback_resolved": "1" }, "expected": "addressed" },
@@ -15,6 +15,9 @@
 		{ "name": "trashed in the Notes panel", "status": "trash", "meta": {}, "expected": "excluded" },
 		{ "name": "dismissed, then trashed", "status": "trash", "meta": { "ai_feedback_resolved": "1" }, "expected": "excluded" },
 		{ "name": "marked as spam", "status": "spam", "meta": {}, "expected": "excluded" },
-		{ "name": "deleted for good", "status": "deleted", "meta": {}, "expected": "excluded" }
+		{ "name": "deleted for good", "status": "deleted", "meta": {}, "expected": "excluded" },
+		{ "name": "strength note", "status": "hold", "meta": { "ai_feedback_strength": "1" }, "expected": "excluded" },
+		{ "name": "strength note resolved in the Notes panel", "status": "approved", "meta": { "ai_feedback_strength": "1" }, "expected": "excluded" },
+		{ "name": "strength note dismissed", "status": "hold", "meta": { "ai_feedback_strength": "1", "ai_feedback_resolved": "1" }, "expected": "excluded" }
 	]
 }

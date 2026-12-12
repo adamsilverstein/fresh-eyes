@@ -4,7 +4,8 @@
  * A note counts as addressed when it was dismissed (or its quick fix applied)
  * in the sidebar, its suggested edit was accepted or rejected, or its thread
  * was resolved in the Notes panel. A deleted, trashed or spam note is left
- * out entirely: core never loads those into the editor. Review_Progress
+ * out entirely: core never loads those into the editor. So is a strength
+ * note, which is praise with nothing to act on. Review_Progress
  * applies the same rules on the server, and tests/fixtures/addressed-cases.json
  * holds the cases both are tested against.
  */
@@ -59,7 +60,9 @@ export function isNoteAddressed(note, { record = null, status = null } = {}) {
 export function getFeedbackProgress(notes, records = null, settled = true) {
 	const byId = new Map((records || []).map((record) => [record.id, record]));
 	const reviewNotes = new Map(
-		(notes || []).filter((note) => note?.id).map((note) => [note.id, note])
+		(notes || [])
+			.filter((note) => note?.id && !note.is_strength)
+			.map((note) => [note.id, note])
 	);
 
 	let addressed = 0;

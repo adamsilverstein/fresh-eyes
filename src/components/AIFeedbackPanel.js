@@ -20,6 +20,7 @@ import ToneSelector from './ToneSelector';
 import HouseStyle from './HouseStyle';
 import ImageSharing from './ImageSharing';
 import PersonaSelector from './PersonaSelector';
+import StrengthNotesSetting from './StrengthNotesSetting';
 import ReviewButton from './ReviewButton';
 import ReviewSummary from './ReviewSummary';
 import ExportReview from './ExportReview';
@@ -228,6 +229,7 @@ export default function AIFeedbackPanel() {
 					<ToneSelector />
 					<PersonaSelector />
 					<FocusAreaSelector />
+					<StrengthNotesSetting />
 					<HouseStyle model={selectedModel} />
 					<ImageSharing />
 				</PanelBody>

@@ -310,6 +310,24 @@ class Review_Service {
 			$is_continuation
 		);
 
+		// New strength notes replace earlier ones, unless the feedback notes
+		// could not be saved: then the earlier ones stay. A review with no
+		// feedback is not a failure.
+		$strength_result = array(
+			'strength_notes'         => array(),
+			'removed_strength_notes' => array(),
+		);
+		if ( ! is_wp_error( $note_result ) || 'no_feedback' === $note_result->get_error_code() ) {
+			$strength_notes    = new Strength_Notes();
+			$removed_strengths = $strength_notes->remove_previous( $post_id, $review_id );
+			$strength_result   = array(
+				'strength_notes'         => Strength_Notes::is_enabled() && is_array( $strengths ) && is_array( $blocks ) && is_array( $feedback_items )
+					? $strength_notes->create( $strengths, $post_id, $blocks, $feedback_items, $review_data )
+					: array(),
+				'removed_strength_notes' => $removed_strengths,
+			);
+		}
+
 		// Check if note creation failed.
 		if ( is_wp_error( $note_result ) ) {
 			Logger::debug( sprintf( 'Note creation failed: %s', $note_result->get_error_message() ) );
@@ -327,7 +345,7 @@ class Review_Service {
 				'block_mapping' => array(),
 				'note_count'    => count( $feedback_items ),
 				'notes_error'   => $note_result->get_error_message(),
-			) + $persona + $answered_by + $this->build_skipped_images_result();
+			) + $strength_result + $persona + $answered_by + $this->build_skipped_images_result();
 
 			$this->fire_review_completed( $post_id, $result );
 
@@ -357,7 +375,7 @@ class Review_Service {
 			'strengths'     => $strengths,
 			'note_count'    => count( $note_ids ),
 			'timestamp'     => $review_data['timestamp'],
-		) + $persona + $answered_by + $this->build_skipped_images_result();
+		) + $strength_result + $persona + $answered_by + $this->build_skipped_images_result();
 
 		$this->fire_review_completed( $post_id, $result );
 

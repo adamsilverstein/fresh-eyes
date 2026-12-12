@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 /**
  * WordPress dependencies
  */
-import { dispatch, select } from '@wordpress/data';
+import * as wordpressData from '@wordpress/data';
 import { store as preferencesStore } from '@wordpress/preferences';
 
 /**
@@ -14,6 +14,7 @@ import { store as preferencesStore } from '@wordpress/preferences';
  */
 import { fetchPreviousReview, startReview } from '../actions';
 import { TYPES } from '../reducer';
+import { refreshCoreNotes } from '../../utils/refresh-core-notes';
 import {
 	removeOrphanedSuggestions,
 	suggestQuickFixes,
@@ -21,6 +22,9 @@ import {
 
 vi.mock('@wordpress/block-editor', () => ({
 	store: 'core/block-editor',
+}));
+vi.mock('../../utils/refresh-core-notes', () => ({
+	refreshCoreNotes: vi.fn(),
 }));
 vi.mock('../../utils/suggestions', () => ({
 	removeOrphanedSuggestions: vi.fn(() => Promise.resolve(0)),
@@ -112,6 +116,45 @@ describe('startReview', () => {
 			value: { type: TYPES.REVIEW_SUCCESS, review: response },
 		});
 	});
+
+	it.each([false, true])(
+		'refreshes deleted notes with a new block link: %s',
+		(addNote) => {
+			const gen = startUntilFirstRequest({ blocks: makeBlocks(1) });
+			const block = {
+				clientId: 'block-0',
+				attributes: { metadata: { noteId: [10, 20] } },
+			};
+			const update = vi.fn();
+			const originalSelect = wordpressData.select;
+			const originalDispatch = wordpressData.dispatch;
+
+			vi.spyOn(wordpressData, 'select').mockImplementation((store) =>
+				store === 'core/block-editor'
+					? { getBlocks: () => [block], getBlock: () => block }
+					: originalSelect(store)
+			);
+			vi.spyOn(wordpressData, 'dispatch').mockImplementation((store) =>
+				store === 'core/block-editor'
+					? { updateBlockAttributes: update }
+					: originalDispatch(store)
+			);
+
+			advance(gen, { has_history: false });
+			advance(
+				gen,
+				reviewResponse({
+					removed_strength_notes: addNote ? [10] : [99],
+					block_mapping: addNote ? { 'block-0': 30 } : {},
+				})
+			);
+
+			expect(refreshCoreNotes).toHaveBeenCalledTimes(1);
+			expect(update.mock.calls).toEqual(
+				addNote ? [['block-0', { metadata: { noteId: [20, 30] } }]] : []
+			);
+		}
+	);
 
 	it('turns the quick fixes from every chunk into suggestions', () => {
 		const gen = startUntilFirstRequest({
@@ -274,10 +317,14 @@ describe('startReview', () => {
 
 	describe('review count for progressive tips', () => {
 		const getReviewCount = () =>
-			select(preferencesStore).get('ai-feedback', 'reviewCount');
+			wordpressData
+				.select(preferencesStore)
+				.get('ai-feedback', 'reviewCount');
 
 		beforeEach(() => {
-			dispatch(preferencesStore).set('ai-feedback', 'reviewCount', 2);
+			wordpressData
+				.dispatch(preferencesStore)
+				.set('ai-feedback', 'reviewCount', 2);
 		});
 
 		it('counts a completed review', () => {

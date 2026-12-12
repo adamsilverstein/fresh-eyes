@@ -46,6 +46,30 @@ describe('extractBlockData', () => {
 		]);
 	});
 
+	it('sends all note threads a block links', () => {
+		const linked = (clientId, noteId) => ({
+			...block(clientId, '<p>Text.</p>'),
+			attributes: { metadata: { noteId } },
+		});
+		const data = extractBlockData([
+			linked('one', 12),
+			linked('list', [0, 1.5, 15, '16']),
+			linked('text', '17'),
+			linked('none', 0),
+			block('plain', '<p>Text.</p>'),
+		]);
+
+		expect(
+			data.map(({ clientId, note_id: noteId }) => [clientId, noteId])
+		).toEqual([
+			['one', 12],
+			['list', [15, 16]],
+			['text', 17],
+			['none', undefined],
+			['plain', undefined],
+		]);
+	});
+
 	it('sends the attributes formatting fixes check', () => {
 		const data = extractBlockData([
 			{

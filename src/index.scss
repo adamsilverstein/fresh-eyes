@@ -1019,6 +1019,13 @@ $ai-feedback-reply-error: #cc1818;
 		color: #0a4b78;
 		font-weight: 600;
 	}
+
+	/* Praise, set apart from every kind of feedback. */
+	&.ai-feedback-category-strength {
+		background: #f4effc;
+		color: #4a2a7a;
+		font-weight: 600;
+	}
 }
 
 /* Which reader persona a note in the sidebar came from. */

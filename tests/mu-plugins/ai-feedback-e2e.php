@@ -219,6 +219,33 @@ add_filter(
 	2
 );
 
+// A review of a post opening with "Strength notes fixture" says what works in
+// its first block, which also gets feedback, and its fourth, which does not.
+add_filter(
+	'ai_feedback_mock_review',
+	static function ( array $response, array $blocks ): array {
+		$first = is_array( $blocks[0] ?? null ) ? $blocks[0] : array();
+		if ( ! is_string( $first['content'] ?? null ) || ! str_starts_with( $first['content'], 'Strength notes fixture' ) || ! is_array( $blocks[3] ?? null ) ) {
+			return $response;
+		}
+
+		$response['strengths'] = array(
+			array(
+				'block_id' => $first['clientId'] ?? '',
+				'text'     => 'The opening states the problem plainly.',
+			),
+			array(
+				'block_id' => $blocks[3]['clientId'] ?? '',
+				'text'     => 'The closing ties every step back to the goal.',
+			),
+		);
+
+		return $response;
+	},
+	10,
+	2
+);
+
 // A review of a post holding the structural fixture text proposes one of
 // each structural edit: move "The real opening" above "Background", remove
 // "This repeats section two" and add a heading above "Next steps".

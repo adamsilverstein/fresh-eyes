@@ -9,6 +9,7 @@ import {
 } from '@wordpress/blocks';
 import { create } from '@wordpress/rich-text';
 import { debugLog } from './debug';
+import { getLinkedNoteIds } from './strength-notes';
 
 /**
  * Extract text content from a block's innerHTML.
@@ -192,6 +193,7 @@ export function extractBlockData(blocks, parent = '') {
 		// text is reviewed even without a caption.
 		const attributes = getFormattingAttributes(block);
 		const isImage = block.name === 'core/image' && !!attributes?.url;
+		const noteIds = getLinkedNoteIds(block.attributes?.metadata?.noteId);
 		if (hasText || isImage) {
 			result.push({
 				clientId: block.clientId,
@@ -206,6 +208,10 @@ export function extractBlockData(blocks, parent = '') {
 				),
 				...(parent ? { parent } : {}),
 				...(attributes ? { attributes } : {}),
+				// So a strength note never replaces the block's thread.
+				...(noteIds.length
+					? { note_id: noteIds.length === 1 ? noteIds[0] : noteIds }
+					: {}),
 			});
 		}
 
