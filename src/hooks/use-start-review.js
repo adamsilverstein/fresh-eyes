@@ -45,9 +45,8 @@ export default function useStartReview() {
 			return;
 		}
 
-		const blocks = extractBlockData(
-			registry.select(blockEditorStore).getBlocks()
-		);
+		const { getBlocks } = registry.select(blockEditorStore);
+		const blocks = extractBlockData(getBlocks(), getBlocks);
 
 		if (blocks.length === 0) {
 			createWarningNotice(

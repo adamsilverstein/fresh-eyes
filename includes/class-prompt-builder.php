@@ -112,7 +112,7 @@ class Prompt_Builder {
 		$prompt           .= $this->get_proofreading_instruction( $areas, $locale );
 		$prompt           .= $this->build_house_style_section( $options['house_style'] ?? array(), false );
 		$prompt           .= $continuation_instructions . "\n\n";
-		$prompt           .= $this->get_block_type_instructions() . "\n\n";
+		$prompt           .= $this->get_block_type_instructions( self::has_synced_pattern( $blocks ) ) . "\n\n";
 		$prompt           .= "INSTRUCTIONS:\n";
 		$prompt           .= "- Provide specific, actionable feedback for each issue you identify\n";
 		$prompt           .= "- Reference blocks by their block_id (the unique identifier shown for each block)\n";
@@ -643,9 +643,10 @@ class Prompt_Builder {
 	 * Returns a prompt section with detailed guidance for reviewing
 	 * different block types with type-appropriate criteria.
 	 *
+	 * @param  bool $synced_patterns Whether the review has a synced pattern, which gets its own guidance.
 	 * @return string Block-type instructions for the prompt.
 	 */
-	private function get_block_type_instructions(): string {
+	private function get_block_type_instructions( bool $synced_patterns = false ): string {
 		$instructions  = "BLOCK-TYPE SPECIFIC GUIDANCE:\n";
 		$instructions .= "When reviewing blocks, apply these type-specific criteria in addition to the general review focus areas:\n\n";
 
@@ -683,7 +684,31 @@ class Prompt_Builder {
 		$instructions .= "- Check that code blocks have sufficient context or explanation\n";
 		$instructions .= '- Verify language is specified when relevant';
 
+		if ( ! $synced_patterns ) {
+			return $instructions;
+		}
+
+		$instructions .= "\n\nSynced patterns (core/block):\n";
+		$instructions .= "- The text of a synced pattern, shared with other posts and edited on its own, not in this post\n";
+		$instructions .= "- Review it like any other text, as it reads to this post's readers, but never add a quick_fix, block_action or block_change to its feedback\n";
+		$instructions .= '- Report a spelling or grammar mistake in it as "content" feedback that quotes the fix, not as a "grammar" item';
+
 		return $instructions;
+	}
+
+	/**
+	 * Whether the reviewed blocks include a synced pattern.
+	 *
+	 * @param  array<mixed> $blocks Blocks from the review request.
+	 * @return bool
+	 */
+	private static function has_synced_pattern( array $blocks ): bool {
+		foreach ( $blocks as $block ) {
+			if ( is_array( $block ) && is_string( $block['name'] ?? null ) && Response_Parser::is_read_only_block( $block['name'] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -704,6 +729,7 @@ class Prompt_Builder {
 			'core/image'     => 'evaluate alt text quality',
 			'core/table'     => 'review organization and headers',
 			'core/code'      => 'check for context and explanation',
+			'core/block'     => 'synced pattern shared with other posts, read-only: feedback only, no edits',
 		);
 
 		return $hints[ $block_type ] ?? '';

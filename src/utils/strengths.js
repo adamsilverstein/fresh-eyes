@@ -95,7 +95,7 @@ export function findStrengthBlock(strength) {
 		return null;
 	}
 
-	const matches = extractBlockData(getBlocks()).filter(
+	const matches = extractBlockData(getBlocks(), getBlocks).filter(
 		(block) =>
 			block.name === strength.block_name &&
 			block.anchor === strength.block_anchor

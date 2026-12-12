@@ -26,6 +26,12 @@ class Response_Parser {
 	public const GRAMMAR_CATEGORY = 'grammar';
 
 	/**
+	 * Block name of a synced pattern. The editor sends the pattern's text as
+	 * one block of this name, which belongs to the pattern, not the post.
+	 */
+	public const SYNCED_PATTERN_BLOCK = 'core/block';
+
+	/**
 	 * Maximum number of quick fixes kept for one block in a review.
 	 */
 	public const MAX_FIXES_PER_BLOCK = 20;
@@ -670,6 +676,13 @@ class Response_Parser {
 			$validated['suggestion'] = $this->sanitize_feedback( $item['suggestion'] );
 		}
 
+		// A read-only block's feedback is kept without any edit. A
+		// proofreading item is only its quick fix, so it is dropped below.
+		$info = is_string( $block_id ) ? ( $block_info[ $block_id ] ?? null ) : null;
+		if ( is_array( $info ) && is_string( $info['name'] ?? null ) && self::is_read_only_block( $info['name'] ) ) {
+			unset( $item['quick_fix'], $item['block_action'], $item['block_change'] );
+		}
+
 		// Optional quick fix, kept only when it applies cleanly to the block.
 		if ( isset( $item['quick_fix'] ) ) {
 			$info          = is_string( $block_id ) ? ( $block_info[ $block_id ] ?? null ) : null;
@@ -994,6 +1007,18 @@ class Response_Parser {
 	 */
 	private static function int_value( mixed $value ): int {
 		return is_int( $value ) ? $value : 0;
+	}
+
+	/**
+	 * Whether a block's text is reviewed without edits: a synced pattern's
+	 * text is shared with other posts, and the post's author may not be
+	 * allowed to change it.
+	 *
+	 * @param  string $block_name Block name.
+	 * @return bool
+	 */
+	public static function is_read_only_block( string $block_name ): bool {
+		return self::SYNCED_PATTERN_BLOCK === $block_name;
 	}
 
 	/**

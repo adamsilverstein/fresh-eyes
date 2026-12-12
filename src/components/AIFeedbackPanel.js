@@ -50,7 +50,8 @@ export default function AIFeedbackPanel() {
 		isLoadingSettings,
 		postId,
 		postStatus,
-		editorBlocks,
+		hasContent,
+		getBlocks,
 		isReviewing,
 		selectedModel,
 		focusAreas,
@@ -66,6 +67,7 @@ export default function AIFeedbackPanel() {
 		// Settings are loaded by the getSettings resolver, so select them to
 		// trigger the fetch of available models and locales.
 		select(STORE_NAME).getSettings();
+		const { getBlocks: getEditorBlocks } = select(blockEditorStore);
 
 		return {
 			error: select(STORE_NAME).getError(),
@@ -73,7 +75,10 @@ export default function AIFeedbackPanel() {
 			isLoadingSettings: select(STORE_NAME).isLoadingSettings(),
 			postId: select(editorStore).getCurrentPostId(),
 			postStatus: select(editorStore).getEditedPostAttribute('status'),
-			editorBlocks: select(blockEditorStore).getBlocks(),
+			// Read here so the panel updates when a synced pattern's blocks
+			// load: the post's blocks don't change then.
+			hasContent: hasTextContent(getEditorBlocks(), getEditorBlocks),
+			getBlocks: getEditorBlocks,
 			isReviewing: select(STORE_NAME).isReviewing(),
 			selectedModel: select(STORE_NAME).getSelectedModel(),
 			focusAreas: select(STORE_NAME).getFocusAreas(),
@@ -124,9 +129,6 @@ export default function AIFeedbackPanel() {
 		});
 	}, [isReviewing, lastReview, error]);
 
-	// Check if post has content (any text blocks)
-	const hasContent = hasTextContent(editorBlocks);
-
 	const isSaved = isPostSaved(postId, postStatus);
 	const canReview = isSaved && hasContent;
 
@@ -142,7 +144,7 @@ export default function AIFeedbackPanel() {
 			return false;
 		}
 
-		const blocks = extractBlockData(editorBlocks);
+		const blocks = extractBlockData(getBlocks(), getBlocks);
 
 		try {
 			await startReview({

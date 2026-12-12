@@ -98,4 +98,34 @@ describe('getNoteRelinks on loaded blocks', () => {
 		]);
 		expect(Object.keys(relinks)).toEqual([quote.clientId]);
 	});
+
+	it('relinks a note on a synced pattern by the pattern’s text', () => {
+		const registry = createRegistry();
+		registry.register(blockEditorStore);
+		registry
+			.dispatch(blockEditorStore)
+			.resetBlocks(parse('<!-- wp:block {"ref":12} /-->'));
+		const { getBlocks } = registry.select(blockEditorStore);
+		const [pattern] = getBlocks();
+		const { setHasControlledInnerBlocks, replaceInnerBlocks } =
+			registry.dispatch(blockEditorStore);
+		setHasControlledInnerBlocks(pattern.clientId, true);
+		replaceInnerBlocks(
+			pattern.clientId,
+			parse(
+				'<!-- wp:paragraph --><p>Shared text.</p><!-- /wp:paragraph -->'
+			)
+		);
+		const note = {
+			id: 9,
+			parent: 0,
+			block_name: 'core/block',
+			block_anchor: getBlockAnchor('core/block', 'Shared text.'),
+			review_id: 'review-9',
+		};
+
+		expect(getNoteRelinks(getBlocks(), [note], getBlocks)).toEqual({
+			[pattern.clientId]: 9,
+		});
+	});
 });

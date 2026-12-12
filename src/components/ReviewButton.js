@@ -22,7 +22,7 @@ export default function ReviewButton() {
 		postId,
 		postStatus,
 		postTitle,
-		editorBlocks,
+		getBlocks,
 		isReviewing,
 		reviewStage,
 		selectedModel,
@@ -38,7 +38,7 @@ export default function ReviewButton() {
 			postId: select(editorStore).getCurrentPostId(),
 			postStatus: select(editorStore).getEditedPostAttribute('status'),
 			postTitle: select(editorStore).getEditedPostAttribute('title'),
-			editorBlocks: select(blockEditorStore).getBlocks(),
+			getBlocks: select(blockEditorStore).getBlocks,
 			isReviewing: select(STORE_NAME).isReviewing(),
 			reviewStage: select(STORE_NAME).getReviewStage(),
 			selectedModel: select(STORE_NAME).getSelectedModel(),
@@ -62,7 +62,7 @@ export default function ReviewButton() {
 		}
 
 		// Extract block data with clientIds
-		const blocks = extractBlockData(editorBlocks);
+		const blocks = extractBlockData(getBlocks(), getBlocks);
 
 		if (blocks.length === 0) {
 			// eslint-disable-next-line no-console

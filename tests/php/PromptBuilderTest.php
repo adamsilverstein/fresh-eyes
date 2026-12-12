@@ -591,4 +591,52 @@ class PromptBuilderTest extends TestCase {
 		$this->assertStringNotContainsString( 'Attached image 2', $prompt );
 		$this->assertStringNotContainsString( 'You cannot see the images.', $prompt );
 	}
+
+	/**
+	 * A synced pattern is marked as shared and read-only in the prompt.
+	 */
+	public function test_format_blocks_marks_a_synced_pattern_read_only(): void {
+		$blocks = array(
+			array(
+				'clientId' => 'pattern-1',
+				'name'     => 'core/block',
+				'content'  => "Sign up for the newsletter.\n\nWe write every week.",
+			),
+		);
+
+		$result = $this->invoke_private( 'format_blocks_for_prompt', array( $blocks ) );
+
+		$this->assertStringContainsString( 'Block ID: pattern-1 [core/block - synced pattern shared with other posts, read-only: feedback only, no edits]', $result );
+		$this->assertStringContainsString( "Sign up for the newsletter.\n\nWe write every week.", $result );
+	}
+
+	/**
+	 * The block-type guidance explains how to review a synced pattern.
+	 */
+	public function test_instructions_explain_synced_patterns(): void {
+		$instructions = $this->invoke_private( 'get_block_type_instructions', array( true ) );
+
+		$this->assertStringContainsString( 'Synced patterns (core/block):', $instructions );
+		$this->assertStringContainsString( 'never add a quick_fix, block_action or block_change', $instructions );
+		$this->assertStringNotContainsString( 'Synced patterns', $this->invoke_private( 'get_block_type_instructions' ) );
+	}
+
+	/**
+	 * A review prompt explains synced patterns only when it has one.
+	 */
+	public function test_review_prompt_explains_synced_patterns_only_when_present(): void {
+		$paragraph = array(
+			'clientId' => 'p-1',
+			'name'     => 'core/paragraph',
+			'content'  => 'The post text.',
+		);
+		$pattern   = array(
+			'clientId' => 'pattern-1',
+			'name'     => 'core/block',
+			'content'  => 'Sign up for the newsletter.',
+		);
+
+		$this->assertStringNotContainsString( 'Synced patterns (core/block):', $this->builder->build_review_prompt( array( $paragraph ) ) );
+		$this->assertStringContainsString( 'Synced patterns (core/block):', $this->builder->build_review_prompt( array( $paragraph, $pattern ) ) );
+	}
 }
