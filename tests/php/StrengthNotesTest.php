@@ -55,7 +55,7 @@ class StrengthNotesTest extends TestCase {
 	/**
 	 * Blocks under review.
 	 *
-	 * @param  array<string, int> $note_ids Note thread each block links, by client ID.
+	 * @param  array<string, int|list<int>> $note_ids Note thread each block links, by client ID.
 	 * @return list<array<string, mixed>>
 	 */
 	private function blocks( array $note_ids = array() ): array {
@@ -298,23 +298,48 @@ class StrengthNotesTest extends TestCase {
 	}
 
 	/**
-	 * A post never given strength notes is not searched for them. The
-	 * marker stays once set, so a concurrent review cannot clear it while
-	 * another adds notes.
+	 * After reinstall the strength note remains discoverable through its
+	 * comment meta, even with the preference off and no post marker.
 	 */
-	public function test_post_meta_marks_posts_with_strength_notes(): void {
-		$GLOBALS['test_user_meta'] = array();
+	public function test_removes_retained_strength_notes_without_a_post_marker(): void {
 		$this->mock_response( array(), array( 'block-1' ) );
-		$this->review();
-		$this->assertSame( '', get_post_meta( self::POST_ID, Strength_Notes::POST_META_KEY, true ) );
+		$note_id = $this->strength_notes( $this->review() )['block-1'];
 
-		$GLOBALS['test_user_meta'] = array( 1 => array( Strength_Notes::PREFERENCE => '1' ) );
-		$this->review();
-		$this->assertSame( '1', get_post_meta( self::POST_ID, Strength_Notes::POST_META_KEY, true ) );
+		$GLOBALS['test_post_meta'] = array();
+		$GLOBALS['test_user_meta'] = array();
 
-		$this->mock_response( array(), array() );
-		$this->review();
-		$this->assertSame( '1', get_post_meta( self::POST_ID, Strength_Notes::POST_META_KEY, true ) );
+		$second = $this->review();
+		$this->assertSame( array( $note_id ), $second['removed_strength_notes'] );
+		$this->assertSame( array(), $second['strength_notes'] );
+		$this->assertNull( get_comment( $note_id ) );
+	}
+
+	public function test_keeps_a_note_when_a_reply_lands_after_the_batch_scan(): void {
+		$this->mock_response( array(), array( 'block-1' ) );
+		$note_id  = $this->strength_notes( $this->review() )['block-1'];
+		$reply_id = 0;
+
+		$GLOBALS['test_strength_note_lock'] = static function () use ( $note_id, &$reply_id ): string {
+			$reply_id = (int) wp_insert_comment(
+				array(
+					'comment_post_ID' => self::POST_ID,
+					'comment_type'    => 'note',
+					'comment_parent'  => $note_id,
+					'comment_content' => 'Let’s discuss this.',
+				)
+			);
+			return '1';
+		};
+
+		try {
+			$this->assertSame( array(), ( new Strength_Notes() )->remove_previous( self::POST_ID, 'next-review' ) );
+		} finally {
+			unset( $GLOBALS['test_strength_note_lock'] );
+		}
+		$this->assertInstanceOf( \WP_Comment::class, get_comment( $note_id ) );
+		$reply = get_comment( $reply_id );
+		$this->assertInstanceOf( \WP_Comment::class, $reply );
+		$this->assertSame( (string) $note_id, $reply->comment_parent );
 	}
 
 	/**
@@ -333,7 +358,7 @@ class StrengthNotesTest extends TestCase {
 			)
 		);
 
-		$second = $this->review( array( 'blocks' => $this->blocks( array( 'block-1' => $note_id ) ) ) );
+		$second = $this->review( array( 'blocks' => $this->blocks( array( 'block-1' => array( 9999, $note_id ) ) ) ) );
 
 		$this->assertSame( array(), $second['removed_strength_notes'] );
 		$this->assertInstanceOf( \WP_Comment::class, get_comment( $note_id ) );
@@ -347,14 +372,17 @@ class StrengthNotesTest extends TestCase {
 	public function test_removes_only_unanswered_strength_notes(): void {
 		$this->mock_response( array(), array( 'block-1', 'block-3' ) );
 		$first = $this->strength_notes( $this->review() );
-		wp_insert_comment(
-			array(
-				'comment_post_ID' => self::POST_ID,
-				'comment_type'    => 'note',
-				'comment_parent'  => $first['block-3'],
-				'comment_content' => 'Thanks!',
-			)
-		);
+		foreach ( array( 'block-1' => '', 'block-3' => 'Thanks!' ) as $block_id => $content ) {
+			wp_insert_comment(
+				array(
+					'comment_post_ID' => self::POST_ID,
+					'comment_type'    => 'note',
+					'comment_parent'  => $first[ $block_id ],
+					'comment_content' => $content,
+					'comment_meta'    => array( '_wp_note_status' => 'resolved' ),
+				)
+			);
+		}
 
 		$this->mock_response( array(), array() );
 		$second = $this->review();

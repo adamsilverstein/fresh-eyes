@@ -16,6 +16,7 @@ import {
 } from '../utils/chunk-review';
 import { refreshCoreNotes } from '../utils/refresh-core-notes';
 import {
+	getLinkedNoteIds,
 	getRemovedStrengthLinks,
 	getReviewLinks,
 } from '../utils/strength-notes';
@@ -133,8 +134,15 @@ function unlinkRemovedStrengthNotes(removedIds, links) {
 			removedIds
 		).filter((clientId) => !links[clientId]);
 		unlinked.forEach((clientId) => {
-			const { noteId: _removed, ...metadata } =
+			const { noteId, ...metadata } =
 				blockEditor.getBlock(clientId)?.attributes?.metadata || {};
+			const remaining = getLinkedNoteIds(noteId).filter(
+				(id) => !removedIds.includes(id)
+			);
+			if (remaining.length) {
+				metadata.noteId =
+					remaining.length === 1 ? remaining[0] : remaining;
+			}
 			registryDispatch(blockEditorStore).updateBlockAttributes(clientId, {
 				metadata,
 			});
@@ -155,17 +163,16 @@ function unlinkRemovedStrengthNotes(removedIds, links) {
  */
 function applyReviewResponse(response, postId) {
 	const links = getReviewLinks(response);
+	const removedIds = (response.removed_strength_notes || []).map(Number);
 
 	// Unlink strength notes the review replaced, before linking new notes.
-	const unlinked = unlinkRemovedStrengthNotes(
-		response.removed_strength_notes,
-		links
-	);
+	const unlinked = unlinkRemovedStrengthNotes(removedIds, links);
+	const needsRemovalRefresh = removedIds.length > 0 || unlinked.length > 0;
 
 	if (Object.keys(links).length === 0) {
 		// eslint-disable-next-line no-console
 		console.log('[AI-Feedback] No block_mapping in response or empty');
-		if (unlinked.length > 0) {
+		if (needsRemovalRefresh) {
 			refreshCoreNotes();
 		}
 		return;
@@ -195,6 +202,10 @@ function applyReviewResponse(response, postId) {
 
 			// Get existing metadata or empty object
 			const existingMetadata = block.attributes?.metadata || {};
+			const existingIds = getLinkedNoteIds(
+				existingMetadata.noteId
+			).filter((id) => !removedIds.includes(id));
+			const noteIds = [...new Set([...existingIds, noteId])];
 
 			// eslint-disable-next-line no-console
 			console.log(
@@ -209,7 +220,7 @@ function applyReviewResponse(response, postId) {
 			registryDispatch(blockEditorStore).updateBlockAttributes(clientId, {
 				metadata: {
 					...existingMetadata,
-					noteId,
+					noteId: noteIds.length === 1 ? noteIds[0] : noteIds,
 				},
 			});
 
@@ -233,6 +244,15 @@ function applyReviewResponse(response, postId) {
 	console.log(
 		`[AI-Feedback] Block metadata update complete: ${updatedCount} updated, ${errorCount} errors`
 	);
+
+	// Strength notes are not in `notes`, so the Notes panel refetches.
+	if (
+		Object.keys(getReviewLinks({ strength_notes: response.strength_notes }))
+			.length > 0 ||
+		needsRemovalRefresh
+	) {
+		refreshCoreNotes();
+	}
 
 	// Invalidate core notes/comments resolution to force a refresh in the UI.
 	// This ensures the toolbar icon appears immediately without a page refresh.
@@ -261,16 +281,6 @@ function applyReviewResponse(response, postId) {
 				'comment',
 				queryArgs,
 			]);
-		}
-
-		// Strength notes are not in `notes`, so the Notes panel refetches.
-		if (
-			Object.keys(
-				getReviewLinks({ strength_notes: response.strength_notes })
-			).length > 0 ||
-			unlinked.length > 0
-		) {
-			refreshCoreNotes();
 		}
 
 		// Also try to invalidate core/notes if it exists.

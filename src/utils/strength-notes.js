@@ -3,6 +3,19 @@
  */
 
 /**
+ * Read all valid IDs from a block's scalar or array note link.
+ *
+ * @param {number|string|Array<number|string>|undefined} linked The block's metadata.noteId.
+ * @return {Array<number>} Linked note IDs.
+ */
+export function getLinkedNoteIds(linked) {
+	return []
+		.concat(linked)
+		.map(Number)
+		.filter((id) => Number.isInteger(id) && id > 0);
+}
+
+/**
  * Client IDs of the blocks linking a strength note the review removed.
  *
  * @param {Array}         blocks     Editor blocks.
@@ -19,7 +32,7 @@ export function getRemovedStrengthLinks(blocks, removedIds) {
 	const visit = (list) => {
 		for (const block of list || []) {
 			const linked = block.attributes?.metadata?.noteId;
-			if (linked !== undefined && removed.has(Number(linked))) {
+			if (getLinkedNoteIds(linked).some((id) => removed.has(id))) {
 				found.push(block.clientId);
 			}
 			visit(block.innerBlocks);

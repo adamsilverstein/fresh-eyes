@@ -36,9 +36,7 @@ class Strength_Notes {
 	public const REVIEW_META_KEY = 'ai_feedback_strength_review';
 
 	/**
-	 * Post meta set once a post has had strength notes, so reviews of other
-	 * posts skip looking for them. It is never cleared: a concurrent review
-	 * could add notes just after another found none left.
+	 * Legacy post marker, kept here so uninstall can remove it.
 	 *
 	 * @var string
 	 */
@@ -103,10 +101,7 @@ class Strength_Notes {
 	 * @return list<int> IDs of the removed notes.
 	 */
 	public function remove_previous( int $post_id, string $review_id ): array {
-		if ( '1' !== get_post_meta( $post_id, self::POST_META_KEY, true ) ) {
-			return array();
-		}
-
+		// Uninstall keeps notes and their comment meta, even if the post marker is gone.
 		$notes = get_comments(
 			array(
 				'post_id'    => $post_id,
@@ -137,8 +132,18 @@ class Strength_Notes {
 		$answered = $this->get_answered( $post_id, $candidates );
 		$removed  = array();
 		foreach ( $candidates as $note_id ) {
-			if ( ! isset( $answered[ $note_id ] ) && wp_delete_comment( $note_id, true ) ) {
-				$removed[] = $note_id;
+			if ( isset( $answered[ $note_id ] ) || ! self::lock_thread( $note_id, 0 ) ) {
+				continue;
+			}
+
+			try {
+				// A reply can land after the batch scan. Read again while holding
+				// the same lock the Core REST reply writer takes before inserting.
+				if ( array() === $this->get_answered( $post_id, array( $note_id ), false ) && wp_delete_comment( $note_id, true ) ) {
+					$removed[] = $note_id;
+				}
+			} finally {
+				self::unlock_thread( $note_id );
 			}
 		}
 
@@ -149,8 +154,7 @@ class Strength_Notes {
 	 * Leave each strength as a note on its block.
 	 *
 	 * A block that already has a note thread, or gets feedback in this
-	 * review, is skipped: a block links one thread, and praise should not
-	 * replace or sit inside a thread about something to fix. The strength
+	 * review, is skipped: praise should not compete with an existing thread. The strength
 	 * still shows in the sidebar. A link to a note that no longer exists,
 	 * such as one an earlier chunk of this review removed, does not count.
 	 *
@@ -167,9 +171,11 @@ class Strength_Notes {
 			if ( ! is_array( $block ) || ! is_string( $block['clientId'] ?? null ) ) {
 				continue;
 			}
-			$linked = $block['note_id'] ?? null;
-			if ( is_numeric( $linked ) && (int) $linked > 0 && null !== get_comment( (int) $linked ) ) {
-				$busy[ $block['clientId'] ] = true;
+			foreach ( (array) ( $block['note_id'] ?? array() ) as $linked ) {
+				if ( is_numeric( $linked ) && (int) $linked > 0 && null !== get_comment( (int) $linked ) ) {
+					$busy[ $block['clientId'] ] = true;
+					break;
+				}
 			}
 		}
 
@@ -231,10 +237,6 @@ class Strength_Notes {
 			$mapping[ $block_id ] = (int) $note_id;
 		}
 
-		if ( array() !== $mapping ) {
-			update_post_meta( $post_id, self::POST_META_KEY, '1' );
-		}
-
 		return $mapping;
 	}
 
@@ -268,27 +270,113 @@ class Strength_Notes {
 	 *
 	 * @param  int   $post_id  Post ID.
 	 * @param  int[] $note_ids Note IDs.
+	 * @param  bool  $cache    Whether to reuse a cached comment query.
 	 * @return array<int, true> Note IDs as keys.
 	 */
-	private function get_answered( int $post_id, array $note_ids ): array {
+	private function get_answered( int $post_id, array $note_ids, bool $cache = true ): array {
 		if ( array() === $note_ids ) {
 			return array();
 		}
 
 		$replies = get_comments(
 			array(
-				'post_id'    => $post_id,
-				'type'       => 'note',
-				'status'     => 'any',
-				'parent__in' => $note_ids,
+				'post_id'       => $post_id,
+				'type'          => 'note',
+				'status'        => 'any',
+				'parent__in'    => $note_ids,
+				'cache_results' => $cache,
 			)
 		);
 
 		$answered = array();
 		foreach ( $replies as $reply ) {
+			if ( '' === trim( $reply->comment_content ) &&
+				in_array( get_comment_meta( (int) $reply->comment_ID, '_wp_note_status', true ), array( 'resolved', 'reopen' ), true )
+			) {
+				continue;
+			}
 			$answered[ (int) $reply->comment_parent ] = true;
 		}
 
 		return $answered;
+	}
+
+	/**
+	 * Hold the thread lock through Core's reply insert and REST metadata writes.
+	 *
+	 * @param array<string, mixed>|\WP_Error $comment Prepared comment.
+	 * @param \WP_REST_Request               $request Current REST request.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function lock_rest_reply( array|\WP_Error $comment, \WP_REST_Request $request ): array|\WP_Error {
+		global $wpdb;
+
+		if ( is_wp_error( $comment ) || 'note' !== ( $comment['comment_type'] ?? '' ) ) {
+			return $comment;
+		}
+
+		$parent = (int) ( $comment['comment_parent'] ?? 0 );
+		if ( $parent <= 0 ) {
+			return $comment;
+		}
+		if ( ! self::lock_thread( $parent, 5 ) ) {
+			return new \WP_Error( 'ai_feedback_note_busy', __( 'This note is busy. Please retry your reply.', 'fresh-eyes' ), array( 'status' => 503 ) );
+		}
+
+		// Core may have cached the parent before waiting for the lock.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SELECT comment_ID FROM %i WHERE comment_ID = %d', $wpdb->comments, $parent ) ) ) {
+			self::unlock_thread( $parent );
+			return new \WP_Error( 'rest_comment_invalid_parent', __( 'Invalid comment parent ID.', 'fresh-eyes' ), array( 'status' => 404 ) );
+		}
+
+		$release = static function ( mixed $response, array $handler, \WP_REST_Request $completed ) use ( $request, $parent, &$release ): mixed {
+			if ( $request === $completed ) {
+				remove_filter( 'rest_request_after_callbacks', $release, 10 );
+				self::unlock_thread( $parent );
+			}
+			return $response;
+		};
+		add_filter( 'rest_request_after_callbacks', $release, 10, 3 );
+
+		return $comment;
+	}
+
+	/**
+	 * Acquire a database lock shared by cleanup and Core REST reply creation.
+	 *
+	 * @param int $note_id Thread ID.
+	 * @param int $timeout Seconds to wait for the lock.
+	 * @return bool
+	 */
+	private static function lock_thread( int $note_id, int $timeout ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::thread_lock_name( $note_id ), $timeout ) );
+	}
+
+	/**
+	 * Release the thread lock.
+	 *
+	 * @param int $note_id Thread ID.
+	 */
+	private static function unlock_thread( int $note_id ): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::thread_lock_name( $note_id ) ) );
+	}
+
+	/**
+	 * Scope advisory locks to the database and current site's comments table.
+	 *
+	 * @param int $note_id Thread ID.
+	 * @return string
+	 */
+	private static function thread_lock_name( int $note_id ): string {
+		global $wpdb;
+
+		return 'fresh_eyes_' . md5( $wpdb->dbname . ':' . $wpdb->comments . ':' . $note_id );
 	}
 }

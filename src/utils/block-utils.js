@@ -9,6 +9,7 @@ import {
 } from '@wordpress/blocks';
 import { create } from '@wordpress/rich-text';
 import { debugLog } from './debug';
+import { getLinkedNoteIds } from './strength-notes';
 
 /**
  * Extract text content from a block's innerHTML.
@@ -170,19 +171,6 @@ export function getBlockOwnHTML(block) {
 }
 
 /**
- * The note thread a block links through `metadata.noteId`.
- *
- * @param {Object} block Block.
- * @return {number|null} Note ID, or null when the block links none.
- */
-function getLinkedNoteId(block) {
-	const linked = block.attributes?.metadata?.noteId;
-	const ids = Array.isArray(linked) ? linked : [linked];
-	const id = ids.map(Number).find((value) => value > 0);
-	return Number.isInteger(id) ? id : null;
-}
-
-/**
  * Recursively extract blocks with their clientIds and content.
  *
  * Inner blocks carry their parent's client ID, so the server can tell a
@@ -205,7 +193,7 @@ export function extractBlockData(blocks, parent = '') {
 		// text is reviewed even without a caption.
 		const attributes = getFormattingAttributes(block);
 		const isImage = block.name === 'core/image' && !!attributes?.url;
-		const noteId = getLinkedNoteId(block);
+		const noteIds = getLinkedNoteIds(block.attributes?.metadata?.noteId);
 		if (hasText || isImage) {
 			result.push({
 				clientId: block.clientId,
@@ -221,7 +209,9 @@ export function extractBlockData(blocks, parent = '') {
 				...(parent ? { parent } : {}),
 				...(attributes ? { attributes } : {}),
 				// So a strength note never replaces the block's thread.
-				...(noteId ? { note_id: noteId } : {}),
+				...(noteIds.length
+					? { note_id: noteIds.length === 1 ? noteIds[0] : noteIds }
+					: {}),
 			});
 		}
 

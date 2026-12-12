@@ -49,7 +49,7 @@ describe('getNoteRelinks', () => {
 
 	it('skips notes that are already linked, replies and notes without an anchor', () => {
 		const blocks = [
-			paragraph('a', 'First.', { noteId: 10 }),
+			paragraph('a', 'First.', { noteId: [8, 10] }),
 			paragraph('b', 'First.'),
 		];
 		const notes = [

@@ -547,6 +547,8 @@ if ( ! class_exists( 'Test_WPDB' ) ) {
 	 */
 	class Test_WPDB {
 		public $options = 'wp_options';
+		public $comments = 'wp_comments';
+		public $dbname = 'test';
 		public $users = 'wp_users';
 		public $base_prefix = 'wp_';
 
@@ -572,6 +574,12 @@ if ( ! class_exists( 'Test_WPDB' ) ) {
 		}
 
 		public function get_var( $prepared ) {
+			if ( str_contains( $prepared['query'], 'GET_LOCK' ) ) {
+				return isset( $GLOBALS['test_strength_note_lock'] ) ? ( $GLOBALS['test_strength_note_lock'] )() : '1';
+			}
+			if ( str_contains( $prepared['query'], 'RELEASE_LOCK' ) ) {
+				return '1';
+			}
 			return $GLOBALS['test_options'][ $prepared['args'][1] ] ?? null;
 		}
 

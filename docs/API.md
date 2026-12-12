@@ -24,10 +24,14 @@ X-WP-Nonce: {nonce}
 
 **Body Parameters:**
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:15a5ad0ac423517f47ff40d91e9d78d3e7fe8d24cf5c3d357f36b324b37f4fe8 -->
+
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `post_id` | integer | Yes | The post ID to review |
-| `blocks` | array | Yes | Blocks to review. Each item has `clientId`, `name`, `content`, an optional `anchor`, for an inner block its parent's `clientId` as `parent`, for headings, lists and images the `attributes` formatting fixes check: `level`, `ordered`, or an image's `alt`, attachment `id` and `url`, and, when the block links a note thread through `metadata.noteId`, that note's ID as `note_id`. Images are sent even without a caption, with `content` empty |
+| `blocks` | array | Yes | Blocks to review. Each item has `clientId`, `name`, `content`, an optional `anchor`, for an inner block its parent's `clientId` as `parent`, for headings, lists and images the `attributes` formatting fixes check: `level`, `ordered`, or an image's `alt`, attachment `id` and `url`, and, when the block links a note thread through `metadata.noteId`, those IDs as `note_id` (an integer for one ID or an array of positive integers). Images are sent even without a caption, with `content` empty |
 | `model` | string | No | AI model to use (default: site default) |
 | `focus_areas` | array | No | Areas to focus on: `content`, `tone`, `flow`, `design`, `grammar` |
 | `target_tone` | string | No | Target tone: `professional`, `casual`, `academic`, `friendly` |
@@ -37,6 +41,8 @@ X-WP-Nonce: {nonce}
 | `chunk_total` | integer | No | Number of parts in the review (default: `1`) |
 | `review_id` | string | No | Review ID returned for part 0, required for later parts |
 | `previous_summaries` | array | No | Summary text of earlier parts, sent with the last part |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Block anchors:**
 
@@ -219,7 +225,13 @@ The review response and its history entry add `answered_by` (`provider` and `mod
 
 `strengths` lists up to three things the draft already does well, each one line of plain text about one block. They are shown in the sidebar under "What's working", never created as feedback notes, and never counted in `note_count` or `summary`. Strengths that name a block outside the request, or have no text, are dropped; longer ones are cut to 160 characters. The `ai_feedback_max_strengths` filter lowers the cap or turns them off.
 
-`strength_notes` maps a block's `clientId` to the strength note left on it, when the user turned on strength notes (see `strength_notes` in [POST /settings](#post-settings)); otherwise it is empty. A strength note is a top-level note holding the strength's text, marked with `ai_feedback_strength` comment meta instead of `ai_feedback` and `review_id`, so it is never in `notes`, `note_ids`, `block_mapping`, `note_count`, progress, history or exports, and is never sent back to the AI as earlier feedback. The Notes panel shows it with a "Strength" badge. A block that gets feedback in this review, or already links a note thread (`note_id`), gets no strength note. `removed_strength_notes` lists the strength notes from earlier reviews that this review deleted, so the editor can unlink them; one with replies is kept. Every review of the post deletes them, whoever runs it and whether or not that user has strength notes turned on, since the new review supersedes the praise. Deletion is permanent, not to the trash. When the feedback notes fail to save (`notes_error`, other than for a review with no feedback), earlier strength notes are kept and both fields are empty.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e55e50377e53400f5ffa9bdb3ed5aedad6d62121001495cc5d40068dbfc3ef42 -->
+
+`strength_notes` maps a block's `clientId` to the strength note left on it, when the user turned on strength notes (see `strength_notes` in [POST /settings](#post-settings)); otherwise it is empty. A strength note is a top-level note holding the strength's text, marked with `ai_feedback_strength` comment meta instead of `ai_feedback` and `review_id`, so it is never in `notes`, `note_ids`, `block_mapping`, `note_count`, progress, history or exports, and is never sent back to the AI as earlier feedback. The Notes panel shows it with a "Strength" badge. A block that gets feedback in this review, or already links any note thread that still exists (`note_id`), gets no strength note. `removed_strength_notes` lists the strength notes from earlier reviews that this review deleted, so the editor can unlink them; one with replies is kept. An empty resolve or reopen marker does not count as a reply. Every review of the post deletes them, whoever runs it and whether or not that user has strength notes turned on, since the new review supersedes the praise. Deletion is permanent, not to the trash. When the feedback notes fail to save (`notes_error`, other than for a review with no feedback), earlier strength notes are kept and both fields are empty.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 `progress` compares this review with the previous one in the post's history: of the notes still open after the previous review, how many are now addressed and how many are still open. It is `null` for a post's first review. See [Progress](#progress) for what counts as addressed.
 

@@ -114,7 +114,7 @@ class Uninstaller {
 		Review_History::META_KEY,
 		// The review's open note IDs, kept next to its history, from #309.
 		'_ai_feedback_open_notes',
-		// Set while a post has strength notes, from #335.
+		// Legacy marker; strength notes are discovered through their comment meta.
 		Strength_Notes::POST_META_KEY,
 	);
 
