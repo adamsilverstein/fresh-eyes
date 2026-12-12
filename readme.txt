@@ -4,7 +4,7 @@ Tags: ai, editorial, block-editor, notes, writing
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,14 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 
 == Changelog ==
 
+= 1.2.0 =
+* Strengths can be left as encouraging notes on the blocks they praise, behind a new preference. Any later review of the post removes earlier strength notes that have no replies, even when the reviewer has the preference off.
+* House style: after you dismiss several notes of the same kind, Fresh Eyes offers to save a rule so it stops suggesting them.
+* Reviews read the text inside synced patterns and give feedback on it without proposing edits, since a pattern's text is shared across posts.
+* `@fresh-eyes` mentions can answer research requests with a web search, when the site turns it on and the model's sources can be checked.
+* Suggestion Mode: after a thread's reply edit is accepted or rejected, a newer reply edit can be suggested on the same thread.
+* Updated dependencies.
+
 = 1.1.0 =
 * Ask Fresh Eyes about a selection by mentioning `@fresh-eyes` in a note, or pick Fresh Eyes from the Notes `@` menu. New AI notes are written as a hidden Fresh Eyes user with its own avatar.
 * Reply "make that change" to an AI note to have the edit made, or reply to refine a suggested edit before applying it.
@@ -168,6 +176,9 @@ Deactivating keeps everything. Deleting the plugin from the Plugins screen remov
 * Review button with loading states.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Strengths as inline notes, an offer to save a house style rule after repeated dismissals, feedback on synced patterns, and web search for research requests in mentions.
 
 = 1.1.0 =
 Ask Fresh Eyes in a note with @fresh-eyes, structural and grammar suggestions, reader personas, strengths and house style rules from your posts. If you picked Claude Opus 4 as the default model, reviews now use the default model instead.
