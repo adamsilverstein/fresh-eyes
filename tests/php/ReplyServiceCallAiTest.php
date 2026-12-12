@@ -39,6 +39,18 @@ class CallAiReplyService extends Reply_Service {
 	public function public_call_ai( string $prompt, string $system_instruction, string $model ): string|WP_Error {
 		return $this->call_ai( $prompt, $system_instruction, $model );
 	}
+
+	/**
+	 * Expose call_ai_with_search().
+	 *
+	 * @param  string $prompt             User prompt.
+	 * @param  string $system_instruction System instruction.
+	 * @param  string $model              Model to use.
+	 * @return array{text: string, sources: list<array{url: string, title: string}>}|WP_Error Response.
+	 */
+	public function public_call_ai_with_search( string $prompt, string $system_instruction, string $model ): array|WP_Error {
+		return $this->call_ai_with_search( $prompt, $system_instruction, $model );
+	}
 }
 
 /**
@@ -134,5 +146,80 @@ class ReplyServiceCallAiTest extends TestCase {
 
 		$this->assertSame( 'Real reply', $result );
 		$this->assertNotNull( $GLOBALS['fake_ai_builder'] );
+	}
+
+	/**
+	 * Search is turned on and the pages the result cites come back, cleaned.
+	 */
+	public function test_search_returns_text_and_cited_sources(): void {
+		$this->fake_ai_client( 'Found it.' );
+		$GLOBALS['fake_ai_citations'] = array(
+			array(
+				'url'   => 'https://journal.example/study',
+				'title' => '<b>A study</b>',
+			),
+			array( 'url' => 'https://journal.example/study' ),
+			array( 'url' => 'javascript:alert(1)' ),
+			array( 'title' => 'No address' ),
+		);
+
+		$result = ( new CallAiReplyService() )->public_call_ai_with_search( 'Prompt', 'System', 'claude-sonnet-5-5' );
+
+		$this->assertSame(
+			array(
+				'text'    => 'Found it.',
+				'sources' => array(
+					array(
+						'url'   => 'https://journal.example/study',
+						'title' => 'A study',
+					),
+				),
+			),
+			$result
+		);
+		$calls = $GLOBALS['fake_ai_builder']->calls;
+		$this->assertInstanceOf( \WordPress\AiClient\Tools\DTO\WebSearch::class, $calls['using_web_search'] );
+		$this->assertTrue( $calls['is_supported_for_text_generation'] );
+		$this->assertTrue( $calls['generate_text_result'] );
+	}
+
+	/**
+	 * A model that can't search is reported before any request is sent.
+	 */
+	public function test_search_on_unsupported_model_is_not_sent(): void {
+		$this->fake_ai_client( 'Found it.' );
+		$GLOBALS['fake_ai_supported'] = false;
+
+		$result = ( new CallAiReplyService() )->public_call_ai_with_search( 'Prompt', 'System', 'claude-sonnet-5-5' );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( \AI_Feedback\Web_Search::ERROR_UNSUPPORTED, $result->get_error_code() );
+		$this->assertArrayNotHasKey( 'generate_text_result', $GLOBALS['fake_ai_builder']->calls );
+		$this->assertEmpty( $GLOBALS['fake_filters']['wp_ai_client_default_request_timeout'] ?? array() );
+	}
+
+	/**
+	 * A plain reply never turns search on.
+	 */
+	public function test_plain_reply_does_not_search(): void {
+		$this->fake_ai_client( 'Reply text' );
+
+		( new CallAiReplyService() )->public_call_ai( 'Prompt', 'System', 'claude-sonnet-5-5' );
+
+		$this->assertArrayNotHasKey( 'using_web_search', $GLOBALS['fake_ai_builder']->calls );
+	}
+
+	/**
+	 * Mock mode never searches.
+	 */
+	public function test_mock_mode_does_not_search(): void {
+		$this->fake_ai_client( 'Real reply' );
+		define( 'AI_FEEDBACK_MOCK_MODE', true );
+
+		$result = ( new CallAiReplyService() )->public_call_ai_with_search( 'Prompt', 'System', 'claude-sonnet-5-5' );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( \AI_Feedback\Web_Search::ERROR_UNSUPPORTED, $result->get_error_code() );
+		$this->assertNull( $GLOBALS['fake_ai_builder'] );
 	}
 }

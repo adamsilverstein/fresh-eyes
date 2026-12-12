@@ -441,6 +441,12 @@ class Reply_Service {
 			return $context;
 		}
 
+		// A research request may search the web, when the site allows it and
+		// the pages found can be checked. Otherwise the prompt declines it.
+		if ( $is_mention && Web_Search::is_enabled() && Web_Search::is_research_request( is_string( $context['user_reply'] ?? null ) ? $context['user_reply'] : '' ) ) {
+			$context['web_search'] = true;
+		}
+
 		$prompt             = $this->prompt_builder->build_reply_prompt( $context );
 		$system_instruction = $this->prompt_builder->get_reply_system_instruction();
 		$model              = self::preference_string( 'ai_feedback_default_model', AI_FEEDBACK_DEFAULT_MODEL, $user_id );
@@ -501,7 +507,30 @@ class Reply_Service {
 	 * @return int|WP_Error New AI reply comment ID, or error.
 	 */
 	private function answer( int $comment_id, int $parent_id, int $post_id, string $block_id, array $context, string $prompt, string $system_instruction, string $model, bool $is_mention ): int|WP_Error {
-		$ai_text = $this->call_ai( $prompt, $system_instruction, $model );
+		$found = array();
+		if ( ! empty( $context['web_search'] ) ) {
+			$searched = $this->call_ai_with_search( $prompt, $system_instruction, $model );
+			if ( is_wp_error( $searched ) && Web_Search::ERROR_UNSUPPORTED === $searched->get_error_code() ) {
+				// The model can't search, so the answer declines instead. The
+				// failed attempt changed its builder, so this builds and pins a
+				// fresh request, setting up Model_Pin a second time.
+				Logger::debug( 'Reply_Service: model cannot search the web, answering without it.' );
+				$context['web_search'] = false;
+				$prompt                = $this->prompt_builder->build_reply_prompt( $context );
+				$ai_text               = $this->call_ai( $prompt, $system_instruction, $model );
+			} elseif ( is_wp_error( $searched ) ) {
+				$ai_text = $searched;
+			} else {
+				$ai_text = $searched['text'];
+				$found   = $searched['sources'];
+				if ( array() === $found ) {
+					// Any link the answer adds is removed, so say why.
+					Logger::debug( 'Reply_Service: web search returned no readable sources.' );
+				}
+			}
+		} else {
+			$ai_text = $this->call_ai( $prompt, $system_instruction, $model );
+		}
 		if ( is_wp_error( $ai_text ) ) {
 			Logger::debug( 'Reply_Service: AI call failed: ' . $ai_text->get_error_message() );
 			return $ai_text;
@@ -520,8 +549,17 @@ class Reply_Service {
 		}
 
 		if ( $is_mention ) {
-			$parsed = self::remove_unsourced_links( $parsed, self::context_sources( $context ) );
+			// Pages the search returned are the only new links allowed.
+			$sources = self::context_sources( $context );
+			if ( array() !== $found ) {
+				$sources .= "\n" . implode( "\n", array_column( $found, 'url' ) );
+			}
+			$parsed = self::remove_unsourced_links( $parsed, $sources );
 			$parsed = self::keep_edit_in_selection( $parsed, $context, $parent_id );
+			$listed = Web_Search::format_sources( $found );
+			if ( '' !== $listed ) {
+				$parsed['reply'] .= "\n\n" . $listed;
+			}
 		}
 
 		if ( ! $this->owns_claim( $comment_id ) ) {
@@ -591,9 +629,9 @@ class Reply_Service {
 	/**
 	 * Take made-up links out of an answer to a mention.
 	 *
-	 * Fresh Eyes answers without web search, so a link that is not in the
-	 * post or the thread was invented. It is removed from the reply, and an
-	 * edit that would add one is dropped.
+	 * A link that is not in the post, the thread or the pages a web search
+	 * returned was invented. It is removed from the reply, and an edit that
+	 * would add one is dropped.
 	 *
 	 * @param array{reply: string, edit: array<string, mixed>|null} $parsed  Parsed reply.
 	 * @param string                                                $sources Everything the AI was given.
@@ -1451,6 +1489,42 @@ class Reply_Service {
 			return apply_filters( 'ai_feedback_mock_reply', self::MOCK_REPLY, $prompt );
 		}
 
+		$result = $this->request( $prompt, $system_instruction, $model, false );
+		return is_wp_error( $result ) ? $result : $result['text'];
+	}
+
+	/**
+	 * Call the core AI Client with web search on, for a research request.
+	 *
+	 * Protected so tests can subclass and override.
+	 *
+	 * @param  string $prompt             User prompt.
+	 * @param  string $system_instruction System instruction.
+	 * @param  string $model              Model ID.
+	 * @return array{text: string, sources: list<array{url: string, title: string}>}|WP_Error The reply
+	 *         text and the pages the search found, or an error. Web_Search::ERROR_UNSUPPORTED when the
+	 *         model can't search.
+	 */
+	protected function call_ai_with_search( string $prompt, string $system_instruction, string $model ): array|WP_Error {
+		$this->answered_by = null;
+
+		if ( defined( 'AI_FEEDBACK_MOCK_MODE' ) && AI_FEEDBACK_MOCK_MODE ) {
+			return new WP_Error( Web_Search::ERROR_UNSUPPORTED, __( 'Web search is off in mock mode.', 'fresh-eyes' ) );
+		}
+
+		return $this->request( $prompt, $system_instruction, $model, true );
+	}
+
+	/**
+	 * Send a reply prompt to the core AI Client, pinned to the chosen model.
+	 *
+	 * @param  string $prompt             User prompt.
+	 * @param  string $system_instruction System instruction.
+	 * @param  string $model              Model ID.
+	 * @param  bool   $web_search         Whether to search the web.
+	 * @return array{text: string, sources: list<array{url: string, title: string}>}|WP_Error
+	 */
+	private function request( string $prompt, string $system_instruction, string $model, bool $web_search ): array|WP_Error {
 		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
 			return new WP_Error(
 				'ai_client_missing',
@@ -1469,19 +1543,23 @@ class Reply_Service {
 			if ( is_wp_error( $pinned ) ) {
 				return $pinned;
 			}
-			$result = Model_Pin::read_result(
-				$pinned['builder']
-					->using_system_instruction( $system_instruction )
-					->using_temperature( self::AI_TEMPERATURE )
-					->using_max_tokens( self::AI_MAX_TOKENS )
-					->generate_text_result(),
-				$pinned
-			);
+			$builder = $pinned['builder']
+				->using_system_instruction( $system_instruction )
+				->using_temperature( self::AI_TEMPERATURE )
+				->using_max_tokens( self::AI_MAX_TOKENS );
+			if ( $web_search && ! Web_Search::enable( $builder ) ) {
+				return new WP_Error( Web_Search::ERROR_UNSUPPORTED, __( 'The chosen model cannot search the web.', 'fresh-eyes' ) );
+			}
+			$generated = $builder->generate_text_result();
+			$result    = Model_Pin::read_result( $generated, $pinned );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
 			$this->answered_by = $result['answered_by'];
-			return $result['text'];
+			return array(
+				'text'    => $result['text'],
+				'sources' => $web_search ? Web_Search::get_sources( $generated ) : array(),
+			);
 		} catch ( \Throwable $e ) {
 			// Core converts SDK exceptions to WP_Error; this catches anything else.
 			Logger::debug( sprintf( 'Reply_Service: AI request threw %s: %s', get_class( $e ), $e->getMessage() ) );

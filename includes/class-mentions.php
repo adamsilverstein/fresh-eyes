@@ -43,10 +43,37 @@ class Mentions {
 	private const LINK_ATTRIBUTES = 'href|src|srcset|cite|action|formaction|poster|data|background|longdesc|usemap|xlink:href|ping';
 
 	/**
-	 * A web address in text: `http(s)://` or `www.` up to whitespace,
-	 * quotes, brackets or a backslash.
+	 * Start of an address with a scheme or `www.`.
 	 */
-	private const URL_PATTERN = '#\b(?:https?://|www\.)[^\s"\'<>\[\]\\\\]+#i';
+	private const URL_START = '\b(?:https?://|www\.)';
+
+	/**
+	 * One label of a domain name, with its dot.
+	 */
+	private const URL_DOMAIN_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.';
+
+	/**
+	 * File extensions that read like a domain ending, as in `Node.js/Deno`.
+	 *
+	 * Some, like `.sh` and `.md`, are real domain endings too: addresses on
+	 * them are missed so that file names are not taken for links.
+	 */
+	private const URL_FILE_EXTENSIONS = 'js|jsx|ts|tsx|json|html?|php|css|scss|txt|md|py|rb|sh|xml|yml|yaml|jpe?g|png|gif|svg|pdf|zip';
+
+	/**
+	 * A bare domain followed by a path, as in a citation like `nature.com/articles/x`.
+	 *
+	 * The path is required, so words like `Node.js` or `e.g.` don't count.
+	 * It can't follow a word, `@`, dot, slash or hyphen, so emails and paths
+	 * like `wp-content/uploads.old/x` don't count. The domain's ending must be
+	 * lowercase and not a file extension, so `done.Next/steps` doesn't count.
+	 */
+	private const URL_BARE_DOMAIN = '(?<![\w@./\\\\-])(?:' . self::URL_DOMAIN_LABEL . ')+(?!(?:' . self::URL_FILE_EXTENSIONS . ')/)(?-i:[a-z]{2,24})/';
+
+	/**
+	 * A web address in text, up to whitespace, quotes, brackets or a backslash.
+	 */
+	private const URL_PATTERN = '#(?:' . self::URL_START . '|' . self::URL_BARE_DOMAIN . ')[^\s"\'<>\[\]\\\\]*#i';
 
 	/**
 	 * Elements whose text is quoted, not written by the note's author.
@@ -326,8 +353,8 @@ class Mentions {
 	/**
 	 * Remove addresses from an AI answer that are not in its sources.
 	 *
-	 * Answers to mentions are written without web search, so a link the
-	 * post, the thread and the request do not already hold was made up.
+	 * A link the post, the thread, the request and any web search do not
+	 * already hold was made up.
 	 *
 	 * @param string $reply   AI reply text.
 	 * @param string $sources Everything the AI was given.

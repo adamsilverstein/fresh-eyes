@@ -204,7 +204,7 @@ When the AI proposes a simple wording change, such as fixing a typo or cutting f
 2. Type `@fr` and pick **Fresh Eyes** from the menu, or type `@fresh-eyes` in full, then a request, for example "@fresh-eyes simplify this" or "@fresh-eyes adjust the tone"
 3. Fresh Eyes answers in the thread. A change it suggests is offered for you to accept, in the **Ask Fresh Eyes** panel or as a suggestion with Suggestion Mode on
 
-Fresh Eyes can't search the web, so it declines requests to research or link to sources. To show up in the Notes `@` menu, the plugin adds a hidden Fresh Eyes user that can't log in, has no role or email and stays out of user lists; see [The Fresh Eyes user](docs/API.md#the-fresh-eyes-user).
+By default Fresh Eyes can't search the web, so it declines requests to research or link to sources. Answering them with web search is ready behind a filter, waiting on core's AI Client to return the pages a search found; see [Web search](docs/API.md#ai_feedback_mention_web_search-filter). To show up in the Notes `@` menu, the plugin adds a hidden Fresh Eyes user that can't log in, has no role or email and stays out of user lists; see [The Fresh Eyes user](docs/API.md#the-fresh-eyes-user).
 
 ### House Style
 

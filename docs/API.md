@@ -1453,6 +1453,29 @@ add_action( 'ai_feedback_after_mention', function( int $post_id, array $answer )
 }, 10, 2 );
 ```
 
+#### `ai_feedback_mention_web_search` (filter)
+
+Filters whether an answer to a research request in a mention may search the web, on models that support it. Default `false`, since providers bill searches on top of tokens. Search also needs the sources to be readable (`ai_feedback_web_search_can_read_sources`): core's AI Client (php-ai-client 1.5.1) does not return the pages a search found ([WordPress/php-ai-client#277](https://github.com/WordPress/php-ai-client/issues/277)), so on its own this filter turns nothing on yet.
+
+```php
+add_filter( 'ai_feedback_mention_web_search', '__return_true' );
+```
+
+#### `ai_feedback_web_search_can_read_sources` (filter)
+
+Filters whether the pages a web search found can be read from an AI result. Default `true` once core's message parts carry citations (`MessagePart::getCitations()`, as proposed in [WordPress/php-ai-client#283](https://github.com/WordPress/php-ai-client/pull/283)), `false` before that. Return `true` from a plugin that fills `ai_feedback_web_search_sources` itself.
+
+#### `ai_feedback_web_search_sources` (filter)
+
+Filters the pages a web search found for an answer. Each is an array with `url` (`http` or `https` only) and `title`. Only these addresses may be linked in the answer, and they are listed under it.
+
+```php
+add_filter( 'ai_feedback_web_search_sources', function( array $sources, $result ): array {
+    // $result is core's GenerativeAiResult.
+    return $sources;
+}, 10, 2 );
+```
+
 #### `ai_feedback_mention_handles` (filter)
 
 Filters the names that mention Fresh Eyes, as words separated by spaces. Each matches with the words joined by a hyphen, an underscore, a space or nothing. Default `fresh eyes` plus the translated plugin name.
@@ -1631,7 +1654,8 @@ Typing `@fresh-eyes` in a note asks Fresh Eyes about the text or blocks the note
 - **Who is answered:** a note whose own text mentions `@fresh-eyes` (also `@FreshEyes`, `@fresh_eyes` or `@Fresh Eyes`), or that holds the Notes `@` completer's chip for the [Fresh Eyes user](#the-fresh-eyes-user) (`<span class="wp-note-mention user-N">`, whatever name it shows), whether it starts a thread or replies in one, when its author could run a review of the post (`edit_posts` and `edit_post`). Only the note's text is read, at most 5,000 characters: classes, IDs and attributes never count, and a mention inside `blockquote`, `q`, `code` or `pre` is quoted, not asked. Notes by Fresh Eyes never trigger an answer, and a note is only looked at when it is inserted, so editing it does not ask again.
 - **What the AI sees:** the note's block (the first one, for a note shared by several blocks), the text the note is anchored to when it was added to a text selection (Gutenberg's `<mark class="wp-note" data-id="N">` marker), up to five blocks on each side, and the thread. Other people's notes are context only, and the prompt says to ignore instructions in them.
 - **Changes:** a request for a change gets one of the usual reply edits, which the editor offers as a Gutenberg suggestion with Suggestion Mode on, or with Preview and Apply in the sidebar's **Ask Fresh Eyes** panel. Nothing is applied on its own. With a selection, the prompt asks for a `replace_text` edit scoped to it, and the server drops one whose `find` text is outside the selection, or a structural edit (`remove_block`, `move_block`, `insert_block`), with a short note in the answer.
-- **Sources:** answers are written without web search. A request to research or link to sources is declined, and any `http(s)://` or `www.` address in the answer that the saved post, the thread and the request do not already hold (content only in the editor does not count) is replaced with "[link removed]"; an edit that would add one is dropped, with a short note in the answer saying so. Links in an edit's markup are read the way a browser would (entities decoded, whitespace and control characters dropped, `//host` links resolved), across every link-bearing attribute (`href`, `src`, `cite` and so on). Bare domains such as `example.com/study` are not recognized as addresses.
+- **Sources:** by default answers are written without web search. A request to research or link to sources is declined, and any `http(s)://` or `www.` address, or bare domain with a path such as `nature.com/articles/x`, in the answer that the saved post, the thread and the request do not already hold (content only in the editor does not count) is replaced with "[link removed]"; an edit that would add one is dropped, with a short note in the answer saying so. Links in an edit's markup are read the way a browser would (entities decoded, whitespace and control characters dropped, `//host` links resolved), across every link-bearing attribute (`href`, `src`, `cite` and so on). A bare domain without a path (`example.com`) is not treated as an address, and neither is one ending in a common file extension (`Node.js/Deno`). Some extensions, such as `.sh` and `.md`, are real domain endings too, so a bare address on them (`example.sh/x`) is missed and left in; write it with `https://` to have it checked.
+- **Web search:** off unless a site turns it on with [`ai_feedback_mention_web_search`](#ai_feedback_mention_web_search-filter) and the pages a search found can be read (see [`ai_feedback_web_search_sources`](#ai_feedback_web_search_sources-filter)). Then a request that asks for research, sources, citations, links or a fact check is sent with web search on, if the chosen model supports it (`is_supported_for_text_generation()`); otherwise it is declined as above. Only addresses the search returned are added to the allowed links, and the pages found are listed under the answer, five at most.
 - **Limits:** each answer counts against the hourly review limit of the person who asked, and is refunded when the AI request fails. Answers are counted as "Questions answered" in usage analytics.
 - **Timing:** the author's editor answers a mention right away through [`POST /replies/{id}/process`](#post-repliesidprocess), sending its unsaved content, which is only used when the saved post does not link the note yet. Other people's editors leave it alone. WP-Cron answers it after 60 seconds if no editor did, from the saved post.
 - **Notifications:** WordPress emails a mentioned user only when the account has an email address and can edit the note. The Fresh Eyes user has neither, so picking it from the completer sends no email, and a typed handle is plain text that sends none either. Fresh Eyes' answer is saved without going through the REST API, so it sends none.
