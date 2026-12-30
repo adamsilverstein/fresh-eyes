@@ -319,14 +319,11 @@ class Fresh_Eyes_User {
 				'number'     => 1,
 			)
 		);
-		$id  = $ids[0] ?? 0;
-		if ( ! is_numeric( $id ) ) {
-			return 0;
-		}
+		$id  = (int) ( $ids[0] ?? 0 );
 
 		// The marker is not a secret, so also want a login this plugin would pick.
-		$user = get_userdata( (int) $id );
-		return $user instanceof WP_User && str_starts_with( $user->user_login, self::LOGIN ) ? (int) $id : 0;
+		$user = get_userdata( $id );
+		return $user instanceof WP_User && str_starts_with( $user->user_login, self::LOGIN ) ? $id : 0;
 	}
 
 	/**
@@ -541,10 +538,8 @@ class Fresh_Eyes_User {
 			)
 		);
 		$ids      = array();
-		foreach ( is_array( $networks ) ? $networks : array() as $network_id ) {
-			if ( is_numeric( $network_id ) ) {
-				$ids[] = (int) $network_id;
-			}
+		foreach ( $networks as $network_id ) {
+			$ids[] = (int) $network_id;
 		}
 		return array() === $ids ? array( null ) : $ids;
 	}
@@ -981,8 +976,7 @@ class Fresh_Eyes_User {
 			foreach ( is_array( $meta ) ? $meta : array() as $key => $values ) {
 				$key = (string) $key;
 				if ( 1 === preg_match( '/^' . preg_quote( $db->base_prefix, '/' ) . '(?:\d+_)?capabilities$/', $key ) ) {
-					$raw   = is_array( $values ) ? ( $values[0] ?? '' ) : $values;
-					$value = is_string( $raw ) ? maybe_unserialize( $raw ) : $raw;
+					$value = maybe_unserialize( $values[0] ?? '' );
 					if ( array() !== $value ) {
 						update_user_meta( $user_id, $key, array() );
 						update_user_meta( $user_id, substr( $key, 0, -strlen( 'capabilities' ) ) . 'user_level', 0 );
